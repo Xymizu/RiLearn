@@ -6,7 +6,6 @@ import 'core/theme/theme_controller.dart';
 import 'data/repositories/onboarding_repository.dart';
 import 'data/repositories/study_store.dart';
 import 'domain/models/card_models.dart' as models;
-import 'presentation/pages/splash_page.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
@@ -31,10 +30,7 @@ class _BootstrapAppState extends State<BootstrapApp> {
 
   Future<void> _bootstrap() async {
     final store = StudyStore();
-    await Future.wait([
-      store.load(),
-      Future<void>.delayed(const Duration(milliseconds: 1000)),
-    ]);
+    await store.load();
     if (!mounted) return;
     setState(() => _store = store);
   }
@@ -43,13 +39,13 @@ class _BootstrapAppState extends State<BootstrapApp> {
   Widget build(BuildContext context) {
     final store = _store;
     if (store != null) return MyApp(store: store);
-    return MaterialApp(
+    return const MaterialApp(
       debugShowCheckedModeBanner: false,
       title: 'RiLearn',
-      theme: AppTheme.light(),
-      darkTheme: AppTheme.dark(),
-      themeMode: ThemeMode.system,
-      home: const SplashPage(),
+      home: Scaffold(
+        backgroundColor: Colors.black,
+        body: SizedBox.expand(),
+      ),
     );
   }
 }

@@ -42,6 +42,66 @@ class StudyDeck {
   );
 }
 
+class StudyGroup {
+  const StudyGroup({
+    required this.id,
+    required this.name,
+    this.description = '',
+    this.colorHex,
+    this.deckIds = const [],
+    required this.createdAt,
+    required this.updatedAt,
+  });
+
+  final String id;
+  final String name;
+  final String description;
+  final String? colorHex;
+  final List<String> deckIds;
+  final DateTime createdAt;
+  final DateTime updatedAt;
+
+  StudyGroup copyWith({
+    String? id,
+    String? name,
+    String? description,
+    String? colorHex,
+    List<String>? deckIds,
+    DateTime? createdAt,
+    DateTime? updatedAt,
+  }) => StudyGroup(
+    id: id ?? this.id,
+    name: name ?? this.name,
+    description: description ?? this.description,
+    colorHex: colorHex ?? this.colorHex,
+    deckIds: deckIds ?? this.deckIds,
+    createdAt: createdAt ?? this.createdAt,
+    updatedAt: updatedAt ?? this.updatedAt,
+  );
+
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'name': name,
+    'description': description,
+    'colorHex': colorHex,
+    'deckIds': deckIds,
+    'createdAt': createdAt.toIso8601String(),
+    'updatedAt': updatedAt.toIso8601String(),
+  };
+
+  factory StudyGroup.fromJson(Map<String, dynamic> json) => StudyGroup(
+    id: json['id'] as String,
+    name: json['name'] as String,
+    description: json['description'] as String? ?? '',
+    colorHex: json['colorHex'] as String?,
+    deckIds: _stringList(json['deckIds']),
+    createdAt: DateTime.parse(json['createdAt'] as String),
+    updatedAt: json['updatedAt'] == null
+        ? DateTime.parse(json['createdAt'] as String)
+        : DateTime.parse(json['updatedAt'] as String),
+  );
+}
+
 class StudyCard {
   const StudyCard({
     required this.id,
@@ -267,12 +327,13 @@ class BackupData {
     required this.progress,
     required this.streak,
     required this.history,
-    this.schemaVersion = 1,
+    this.schemaVersion = 2,
     this.customDecks = const [],
     this.customCards = const [],
     this.cardOverrides = const [],
     this.deletedCardIds = const [],
     this.hiddenDeckIds = const [],
+    this.groups = const [],
   });
 
   final int schemaVersion;
@@ -286,6 +347,7 @@ class BackupData {
   final List<StudyCard> cardOverrides;
   final List<String> deletedCardIds;
   final List<String> hiddenDeckIds;
+  final List<StudyGroup> groups;
 
   Map<String, dynamic> toJson() => {
     'schemaVersion': schemaVersion,
@@ -299,15 +361,18 @@ class BackupData {
     'cardOverrides': cardOverrides.map((item) => item.toJson()).toList(),
     'deletedCardIds': deletedCardIds,
     'hiddenDeckIds': hiddenDeckIds,
+    'groups': groups.map((item) => item.toJson()).toList(),
   };
 
   String encode() => const JsonEncoder.withIndent('  ').convert(toJson());
 
   factory BackupData.fromJson(Map<String, dynamic> json) {
-    if (json['schemaVersion'] != 1) {
+    final version = json['schemaVersion'];
+    if (version != 1 && version != 2) {
       throw const FormatException('Versi backup tidak didukung.');
     }
     return BackupData(
+      schemaVersion: version as int,
       exportedAt: DateTime.parse(json['exportedAt'] as String),
       settings: UserSettings.fromJson(json['settings'] as Map<String, dynamic>),
       progress: (json['progress'] as List<dynamic>)
@@ -322,14 +387,12 @@ class BackupData {
       cardOverrides: _objectList(json['cardOverrides'], StudyCard.fromJson),
       deletedCardIds: _stringList(json['deletedCardIds']),
       hiddenDeckIds: _stringList(json['hiddenDeckIds']),
+      groups: _objectList(json['groups'], StudyGroup.fromJson),
     );
   }
 }
 
-List<T> _objectList<T>(
-  Object? value,
-  T Function(Map<String, dynamic>) parse,
-) {
+List<T> _objectList<T>(Object? value, T Function(Map<String, dynamic>) parse) {
   if (value is! List) return <T>[];
   return [
     for (final item in value)

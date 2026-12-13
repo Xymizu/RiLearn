@@ -34,140 +34,174 @@ class DashboardPage extends StatelessWidget {
             if (!didPop) SystemNavigator.pop();
           },
           child: Scaffold(
-        appBar: AppBar(
-          automaticallyImplyLeading: false,
-          title: Text(name == null ? 'Dashboard' : 'Halo, $name'),
-          actions: [
-            AppIconButton(
-              icon: Icons.settings_outlined,
-              label: 'Buka pengaturan',
-              onPressed: () =>
-                  Navigator.pushNamed(context, AppRoutes.settings),
+            appBar: AppBar(
+              automaticallyImplyLeading: false,
+              title: Text(name == null ? 'Dashboard' : 'Halo, $name'),
+              actions: [
+                AppIconButton(
+                  icon: Icons.settings_outlined,
+                  label: 'Buka pengaturan',
+                  onPressed: () =>
+                      Navigator.pushNamed(context, AppRoutes.settings),
+                ),
+                const SizedBox(width: 12),
+              ],
             ),
-            const SizedBox(width: 12),
-          ],
-        ),
-        body: ListView(
-          padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
-          children: [
-            AppCard(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'Progres hafalan',
-                    style: textTheme.labelSmall?.copyWith(
-                      color: palette.textSecondary,
-                      letterSpacing: 0.6,
-                    ),
-                  ),
-                  const SizedBox(height: 6),
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.end,
+            body: ListView(
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+              children: [
+                AppCard(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text('$percent%', style: textTheme.displayMedium),
-                      const SizedBox(width: 8),
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: 8),
-                        child: Text(
-                          'dari ${visibleCards.length} kartu',
-                          style: textTheme.bodySmall?.copyWith(
-                            color: palette.textSecondary,
+                      Text(
+                        'Progres hafalan',
+                        style: textTheme.labelSmall?.copyWith(
+                          color: palette.textSecondary,
+                          letterSpacing: 0.6,
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.end,
+                        children: [
+                          Text('$percent%', style: textTheme.displayMedium),
+                          const SizedBox(width: 8),
+                          Padding(
+                            padding: const EdgeInsets.only(bottom: 8),
+                            child: Text(
+                              'dari ${visibleCards.length} kartu',
+                              style: textTheme.bodySmall?.copyWith(
+                                color: palette.textSecondary,
+                              ),
+                            ),
                           ),
+                        ],
+                      ),
+                      const SizedBox(height: 16),
+                      TweenAnimationBuilder<double>(
+                        tween: Tween(begin: 0, end: percent / 100),
+                        duration: const Duration(milliseconds: 600),
+                        curve: Curves.easeOutCubic,
+                        builder: (context, value, child) => ClipRRect(
+                          borderRadius: BorderRadius.circular(AppRadius.pill),
+                          child: LinearProgressIndicator(
+                            value: value,
+                            minHeight: 8,
+                            backgroundColor: palette.surface2,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                      Text(
+                        '$memorized kartu sudah hafal',
+                        style: textTheme.bodySmall?.copyWith(
+                          color: palette.textSecondary,
                         ),
                       ),
                     ],
                   ),
-                  const SizedBox(height: 16),
-                  TweenAnimationBuilder<double>(
-                    tween: Tween(begin: 0, end: percent / 100),
-                    duration: const Duration(milliseconds: 600),
-                    curve: Curves.easeOutCubic,
-                    builder: (context, value, child) => ClipRRect(
-                      borderRadius: BorderRadius.circular(AppRadius.pill),
-                      child: LinearProgressIndicator(
-                        value: value,
-                        minHeight: 8,
-                        backgroundColor: palette.surface2,
+                ),
+                const SizedBox(height: 12),
+                Row(
+                  children: [
+                    Expanded(
+                      child: _SummaryCard(
+                        label: 'Streak',
+                        value: '${store.streak.current} hari',
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: _SummaryCard(
+                        label: 'Target hari ini',
+                        value:
+                            '${store.activityToday()} / ${store.settings.dailyTarget}',
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 20),
+                Row(
+                  children: [
+                    Text('Grup deck', style: textTheme.titleLarge),
+                    const Spacer(),
+                    TextButton.icon(
+                      onPressed: () =>
+                          Navigator.pushNamed(context, AppRoutes.groups),
+                      icon: const Icon(Icons.folder_outlined, size: 18),
+                      label: const Text('Kelola'),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                AppCard(
+                  padding: EdgeInsets.zero,
+                  child: ListTile(
+                    contentPadding: const EdgeInsets.fromLTRB(16, 8, 8, 8),
+                    leading: Icon(
+                      Icons.folder_outlined,
+                      color: palette.textSecondary,
+                    ),
+                    title: Text(
+                      store.groups.isEmpty
+                          ? 'Belum ada grup'
+                          : '${store.groups.length} grup',
+                    ),
+                    subtitle: Text(
+                      store.groups.isEmpty
+                          ? 'Buat grup untuk mengategorikan deck.'
+                          : 'Kelola kategori deck kamu.',
+                      style: textTheme.bodySmall?.copyWith(
+                        color: palette.textSecondary,
+                      ),
+                    ),
+                    trailing: Icon(
+                      Icons.chevron_right,
+                      color: palette.textSecondary,
+                    ),
+                    onTap: () => Navigator.pushNamed(context, AppRoutes.groups),
+                  ),
+                ),
+                const SizedBox(height: 20),
+                Row(
+                  children: [
+                    Text('Pilihan hafalan', style: textTheme.titleLarge),
+                    const Spacer(),
+                    TextButton.icon(
+                      onPressed: () =>
+                          Navigator.pushNamed(context, AppRoutes.importCsv),
+                      icon: const Icon(Icons.upload_file, size: 18),
+                      label: const Text('Impor CSV'),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                if (store.visibleDecks.isEmpty)
+                  AppCard(
+                    child: Text(
+                      'Belum ada kategori. Impor CSV untuk mulai menghafal.',
+                      style: textTheme.bodyMedium?.copyWith(
+                        color: palette.textSecondary,
                       ),
                     ),
                   ),
-                  const SizedBox(height: 10),
-                  Text(
-                    '$memorized kartu sudah hafal',
-                    style: textTheme.bodySmall?.copyWith(
-                      color: palette.textSecondary,
+                for (final deck in store.visibleDecks)
+                  _DeckTile(
+                    store: store,
+                    deck: deck,
+                    onTap: () => Navigator.pushNamed(
+                      context,
+                      AppRoutes.flashcard,
+                      arguments: {
+                        'category': deck.category,
+                        'level': deck.level,
+                        'deckId': deck.id,
+                      },
                     ),
                   ),
-                ],
-              ),
-            ),
-            Align(
-              alignment: Alignment.centerLeft,
-              child: TextButton(
-                onPressed: () =>
-                    Navigator.pushNamed(context, AppRoutes.methodGuide),
-                child: const Text('Lupa method belajar? Klik disini'),
-              ),
-            ),
-            const SizedBox(height: 4),
-            Row(
-              children: [
-                Expanded(
-                  child: _SummaryCard(
-                    label: 'Streak',
-                    value: '${store.streak.current} hari',
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: _SummaryCard(
-                    label: 'Target hari ini',
-                    value:
-                        '${store.activityToday()} / ${store.settings.dailyTarget}',
-                  ),
-                ),
               ],
             ),
-            const SizedBox(height: 20),
-            Row(
-              children: [
-                Text('Pilihan hafalan', style: textTheme.titleLarge),
-                const Spacer(),
-                TextButton.icon(
-                  onPressed: () =>
-                      Navigator.pushNamed(context, AppRoutes.importCsv),
-                  icon: const Icon(Icons.upload_file, size: 18),
-                  label: const Text('Impor CSV'),
-                ),
-              ],
-            ),
-            const SizedBox(height: 8),
-            if (store.visibleDecks.isEmpty)
-              AppCard(
-                child: Text(
-                  'Belum ada kategori. Impor CSV untuk mulai menghafal.',
-                  style: textTheme.bodyMedium?.copyWith(
-                    color: palette.textSecondary,
-                  ),
-                ),
-              ),
-            for (final deck in store.visibleDecks)
-              _DeckTile(
-                store: store,
-                deck: deck,
-                onTap: () => Navigator.pushNamed(
-                  context,
-                  AppRoutes.flashcard,
-                  arguments: {
-                    'category': deck.category,
-                    'level': deck.level,
-                    'deckId': deck.id,
-                  },
-                ),
-              ),
-          ],
-        ),
           ),
         );
       },

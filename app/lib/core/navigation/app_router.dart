@@ -8,10 +8,13 @@ import '../../presentation/pages/backup_restore_page.dart';
 import '../../presentation/pages/card_editor_page.dart';
 import '../../presentation/pages/dashboard_page.dart';
 import '../../presentation/pages/deck_editor_page.dart';
+import '../../presentation/pages/deck_picker_page.dart';
 import '../../presentation/pages/decks_page.dart';
 import '../../presentation/pages/flashcard_page.dart';
+import '../../presentation/pages/group_detail_page.dart';
+import '../../presentation/pages/group_editor_page.dart';
+import '../../presentation/pages/groups_page.dart';
 import '../../presentation/pages/import_csv_page.dart';
-import '../../presentation/pages/method_guide_page.dart';
 import '../../presentation/pages/onboarding_page.dart';
 import '../../presentation/pages/placeholder_page.dart';
 import '../../presentation/pages/settings_page.dart';
@@ -23,10 +26,13 @@ abstract final class AppRoutes {
   static const flashcard = '/flashcard';
   static const settings = '/settings';
   static const backupRestore = '/backup-restore';
-  static const methodGuide = '/method-guide';
   static const importCsv = '/import-csv';
   static const deckEditor = '/deck-editor';
   static const cardEditor = '/card-editor';
+  static const groups = '/groups';
+  static const groupEditor = '/group-editor';
+  static const groupDetail = '/group-detail';
+  static const deckPicker = '/deck-picker';
 }
 
 abstract final class AppRouter {
@@ -60,7 +66,6 @@ abstract final class AppRouter {
         themeController: themeController,
       ),
       AppRoutes.backupRestore => (_) => BackupRestorePage(store: store),
-      AppRoutes.methodGuide => (_) => const MethodGuidePage(),
       AppRoutes.importCsv => (_) => ImportCsvPage(store: store),
       AppRoutes.deckEditor => (_) => DeckEditorPage(
         store: store,
@@ -70,6 +75,19 @@ abstract final class AppRouter {
         store: store,
         deckId: (settings.arguments as Map?)?['deckId'] as String?,
         cardId: (settings.arguments as Map?)?['cardId'] as String?,
+      ),
+      AppRoutes.groups => (_) => GroupsPage(store: store),
+      AppRoutes.groupEditor => (_) => GroupEditorPage(
+        store: store,
+        groupId: (settings.arguments as Map?)?['groupId'] as String?,
+      ),
+      AppRoutes.groupDetail => (_) => GroupDetailPage(
+        store: store,
+        groupId: (settings.arguments as Map?)?['groupId'] as String?,
+      ),
+      AppRoutes.deckPicker => (_) => DeckPickerPage(
+        store: store,
+        groupId: (settings.arguments as Map?)?['groupId'] as String?,
       ),
       _ => (_) => const PlaceholderPage(
         title: 'Halaman tidak ditemukan',

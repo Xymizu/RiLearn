@@ -4,7 +4,6 @@ import '../../core/navigation/app_router.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/widgets/app_card.dart';
 import '../../core/widgets/primary_button.dart';
-import '../widgets/method_guide_view.dart';
 
 class OnboardingPage extends StatefulWidget {
   const OnboardingPage({required this.onCompleted, super.key});
@@ -43,12 +42,11 @@ class _OnboardingPageState extends State<OnboardingPage> {
           ? null
           : AppBar(
               automaticallyImplyLeading: false,
-              title: Text(_step == 1 ? 'Cara belajar' : 'Selamat datang'),
+              title: const Text('Selamat datang'),
             ),
       body: SafeArea(
         child: switch (_step) {
           0 => _buildWelcome(context),
-          1 => MethodGuideView(onContinue: _next),
           _ => _buildNameForm(context),
         },
       ),
@@ -57,7 +55,6 @@ class _OnboardingPageState extends State<OnboardingPage> {
 
   Widget _buildWelcome(BuildContext context) {
     final palette = AppPalette.of(context);
-    final textTheme = Theme.of(context).textTheme;
     return Padding(
       padding: const EdgeInsets.all(24),
       child: Center(
@@ -84,10 +81,15 @@ class _OnboardingPageState extends State<OnboardingPage> {
             Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Text(
-                  'RiLearn',
-                  textAlign: TextAlign.center,
-                  style: textTheme.displaySmall,
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(30),
+                  child: Image.asset(
+                    'assets/logo/rilearn_logo.png',
+                    width: 144,
+                    height: 144,
+                    filterQuality: FilterQuality.high,
+                    semanticLabel: 'Logo RiLearn',
+                  ),
                 ),
                 const SizedBox(height: 36),
                 PrimaryButton(onPressed: _next, label: 'Get Started'),
@@ -143,11 +145,6 @@ class _OnboardingPageState extends State<OnboardingPage> {
                           ? null
                           : _finish,
                       label: 'Mulai',
-                    ),
-                    const SizedBox(height: 8),
-                    TextButton(
-                      onPressed: () => setState(() => _step = 1),
-                      child: const Text('Lupa method belajar? Klik disini'),
                     ),
                   ],
                 ),

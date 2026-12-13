@@ -32,6 +32,12 @@ class _BackupRestorePageState extends State<BackupRestorePage> {
       progress: widget.store.progress.values.toList(),
       streak: widget.store.streak,
       history: widget.store.history,
+      customDecks: widget.store.customDecks.toList(),
+      customCards: widget.store.customCards.toList(),
+      cardOverrides: widget.store.cardOverrides.values.toList(),
+      deletedCardIds: widget.store.deletedBuiltInCardIds.toList(),
+      hiddenDeckIds: widget.store.hiddenDeckIds.toList(),
+      groups: widget.store.groups.toList(),
     );
     _controller.text = backup.encode();
     await FilePicker.platform.saveFile(

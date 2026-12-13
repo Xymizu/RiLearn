@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
@@ -26,6 +27,10 @@ class StudyStore extends ChangeNotifier {
   final Set<String> deletedBuiltInCardIds = <String>{};
   final Set<String> hiddenDeckIds = <String>{};
   final Set<String> builtInCardIds = <String>{};
+  final List<StudyGroup> groups = [];
+
+  final Map<String, List<StudyCard>> _deckCardsCache = {};
+  Timer? _saveTimer;
 
   static const List<StudyDeck> _builtInDecks = [
     StudyDeck(
@@ -107,8 +112,48 @@ class StudyStore extends ChangeNotifier {
         ),
       );
 
-  List<StudyCard> cardsForDeck(StudyDeck deck) =>
-      cards.where((card) => card.resolvedDeckId == deck.id).toList();
+  List<StudyCard> cardsForDeck(StudyDeck deck) => _deckCardsCache.putIfAbsent(
+    deck.id,
+    () => cards.where((card) => card.resolvedDeckId == deck.id).toList(),
+  );
+
+  void _invalidateCardCaches() => _deckCardsCache.clear();
+
+  StudyGroup? groupById(String id) {
+    for (final group in groups) {
+      if (group.id == id) return group;
+    }
+    return null;
+  }
+
+  List<StudyDeck> decksForGroup(StudyGroup group) {
+    final result = <StudyDeck>[];
+    for (final id in group.deckIds) {
+      final deck = deckById(id);
+      if (deck != null) result.add(deck);
+    }
+    return result;
+  }
+
+  List<StudyDeck> visibleDecksForGroup(StudyGroup group) => decksForGroup(
+    group,
+  ).where((deck) => !hiddenDeckIds.contains(deck.id)).toList();
+
+  int cardCountForGroup(StudyGroup group) {
+    var total = 0;
+    for (final deck in visibleDecksForGroup(group)) {
+      total += cardsForDeck(deck).length;
+    }
+    return total;
+  }
+
+  int memorizedCountForGroup(StudyGroup group) {
+    var total = 0;
+    for (final deck in visibleDecksForGroup(group)) {
+      total += memorizedCountFor(cardsForDeck(deck));
+    }
+    return total;
+  }
 
   StudyCard? cardById(String id) {
     for (final card in cards) {
@@ -119,41 +164,47 @@ class StudyStore extends ChangeNotifier {
 
   Future<List<StudyCard>> _parseBuiltInCards() async {
     const loader = CsvCardLoader();
+    final contents = await Future.wait([
+      rootBundle.loadString('assets/data/kotoba-n5.csv'),
+      rootBundle.loadString('assets/data/kotoba-pelajaran-26-50.csv'),
+      rootBundle.loadString('assets/data/kanji-n5.csv'),
+      rootBundle.loadString('assets/data/kanji-n4.csv'),
+      rootBundle.loadString('assets/data/kotoba-n3.csv'),
+      rootBundle.loadString('assets/data/kanji-n3.csv'),
+    ]);
     return [
       ...loader.parse(
-        content: await rootBundle.loadString('assets/data/kotoba-n5.csv'),
+        content: contents[0],
         category: CardCategory.kotoba,
         level: CardLevel.n5,
         sourceName: 'kotoba-n5.csv',
       ),
       ...loader.parse(
-        content: await rootBundle.loadString(
-          'assets/data/kotoba-pelajaran-26-50.csv',
-        ),
+        content: contents[1],
         category: CardCategory.kotoba,
         level: CardLevel.n4,
         sourceName: 'kotoba-pelajaran-26-50.csv',
       ),
       ...loader.parse(
-        content: await rootBundle.loadString('assets/data/kanji-n5.csv'),
+        content: contents[2],
         category: CardCategory.kanji,
         level: CardLevel.n5,
         sourceName: 'kanji-n5.csv',
       ),
       ...loader.parse(
-        content: await rootBundle.loadString('assets/data/kanji-n4.csv'),
+        content: contents[3],
         category: CardCategory.kanji,
         level: CardLevel.n4,
         sourceName: 'kanji-n4.csv',
       ),
       ...loader.parse(
-        content: await rootBundle.loadString('assets/data/kotoba-n3.csv'),
+        content: contents[4],
         category: CardCategory.kotoba,
         level: CardLevel.n3,
         sourceName: 'kotoba-n3.csv',
       ),
       ...loader.parse(
-        content: await rootBundle.loadString('assets/data/kanji-n3.csv'),
+        content: contents[5],
         category: CardCategory.kanji,
         level: CardLevel.n3,
         sourceName: 'kanji-n3.csv',
@@ -166,6 +217,7 @@ class StudyStore extends ChangeNotifier {
       File('${(await getApplicationDocumentsDirectory()).path}/jpnarabu.json');
 
   void _rebuildCards(List<StudyCard> base) {
+    _invalidateCardCaches();
     builtInCardIds
       ..clear()
       ..addAll(base.map((card) => card.id));
@@ -184,17 +236,22 @@ class StudyStore extends ChangeNotifier {
     cardOverrides.clear();
     deletedBuiltInCardIds.clear();
     hiddenDeckIds.clear();
+    groups.clear();
     final file = await _file();
     if (await file.exists()) {
       final data =
           jsonDecode(await file.readAsString()) as Map<String, dynamic>;
       customDecks.addAll(_objectList(data['customDecks'], StudyDeck.fromJson));
       customCards.addAll(_objectList(data['customCards'], StudyCard.fromJson));
-      for (final card in _objectList(data['cardOverrides'], StudyCard.fromJson)) {
+      for (final card in _objectList(
+        data['cardOverrides'],
+        StudyCard.fromJson,
+      )) {
         cardOverrides[card.id] = card;
       }
       deletedBuiltInCardIds.addAll(_stringList(data['deletedCardIds']));
       hiddenDeckIds.addAll(_stringList(data['hiddenDeckIds']));
+      groups.addAll(_objectList(data['groups'], StudyGroup.fromJson));
       settings = UserSettings.fromJson(
         data['settings'] as Map<String, dynamic>,
       );
@@ -203,7 +260,9 @@ class StudyStore extends ChangeNotifier {
         ..clear()
         ..addEntries(
           (data['progress'] as List<dynamic>)
-              .map((item) => CardProgress.fromJson(item as Map<String, dynamic>))
+              .map(
+                (item) => CardProgress.fromJson(item as Map<String, dynamic>),
+              )
               .map((item) => MapEntry(item.cardId, item)),
         );
       history
@@ -238,9 +297,32 @@ class StudyStore extends ChangeNotifier {
             .toList(),
         'deletedCardIds': deletedBuiltInCardIds.toList(),
         'hiddenDeckIds': hiddenDeckIds.toList(),
+        'groups': groups.map((item) => item.toJson()).toList(),
       }),
     );
     await temp.rename(file.path);
+  }
+
+  void requestSave() {
+    _saveTimer?.cancel();
+    _saveTimer = Timer(const Duration(milliseconds: 400), () {
+      _saveTimer = null;
+      unawaited(save());
+    });
+  }
+
+  Future<void> flushSave() async {
+    final timer = _saveTimer;
+    if (timer == null) return;
+    timer.cancel();
+    _saveTimer = null;
+    await save();
+  }
+
+  @override
+  void dispose() {
+    _saveTimer?.cancel();
+    super.dispose();
   }
 
   CardProgress progressFor(String cardId) =>
@@ -249,9 +331,8 @@ class StudyStore extends ChangeNotifier {
   List<StudyCard> deck(CardCategory category, CardLevel level) =>
       cardsForDeck(builtInDeck(category, level));
 
-  int memorizedCountFor(Iterable<StudyCard> deckCards) => deckCards
-      .where((card) => progress[card.id]?.memorized ?? false)
-      .length;
+  int memorizedCountFor(Iterable<StudyCard> deckCards) =>
+      deckCards.where((card) => progress[card.id]?.memorized ?? false).length;
 
   Future<StudyDeck> importDeck({
     required String name,
@@ -264,9 +345,10 @@ class StudyStore extends ChangeNotifier {
     if (trimmed.isEmpty) {
       throw const FormatException('Nama kategori tidak boleh kosong.');
     }
-    final duplicate = [..._builtInDecks, ...customDecks].any(
-      (deck) => deck.name.toLowerCase() == trimmed.toLowerCase(),
-    );
+    final duplicate = [
+      ..._builtInDecks,
+      ...customDecks,
+    ].any((deck) => deck.name.toLowerCase() == trimmed.toLowerCase());
     if (duplicate) {
       throw const FormatException('Nama kategori sudah digunakan.');
     }
@@ -288,6 +370,7 @@ class StudyStore extends ChangeNotifier {
     customDecks.add(deck);
     customCards.addAll(parsed);
     cards.addAll(parsed);
+    _invalidateCardCaches();
     await save();
     notifyListeners();
     return deck;
@@ -347,6 +430,7 @@ class StudyStore extends ChangeNotifier {
         cards.add(updated);
       }
     }
+    _invalidateCardCaches();
     await save();
     notifyListeners();
   }
@@ -360,6 +444,7 @@ class StudyStore extends ChangeNotifier {
     }
     cardOverrides.remove(card.id);
     cards.removeWhere((item) => item.id == card.id);
+    _invalidateCardCaches();
     progress.remove(card.id);
     await save();
     notifyListeners();
@@ -378,7 +463,9 @@ class StudyStore extends ChangeNotifier {
         progress.remove(id);
       }
       settings.lastFilters.remove(deck.id);
+      _removeDeckFromGroups(deck.id);
     }
+    _invalidateCardCaches();
     await save();
     notifyListeners();
   }
@@ -387,6 +474,124 @@ class StudyStore extends ChangeNotifier {
     hiddenDeckIds.clear();
     await save();
     notifyListeners();
+  }
+
+  Future<StudyGroup> createGroup({
+    required String name,
+    String description = '',
+    String? colorHex,
+    List<String> deckIds = const [],
+  }) async {
+    final trimmed = _validateGroupName(name);
+    final now = DateTime.now();
+    final group = StudyGroup(
+      id: _newId('group'),
+      name: trimmed,
+      description: description.trim(),
+      colorHex: colorHex,
+      deckIds: _validDeckIds(deckIds),
+      createdAt: now,
+      updatedAt: now,
+    );
+    groups.add(group);
+    await save();
+    notifyListeners();
+    return group;
+  }
+
+  Future<void> updateGroup(
+    StudyGroup group, {
+    String? name,
+    String? description,
+    String? colorHex,
+  }) async {
+    final index = groups.indexWhere((item) => item.id == group.id);
+    if (index < 0) return;
+    final current = groups[index];
+    final trimmed = name == null
+        ? current.name
+        : _validateGroupName(name, excludeId: current.id);
+    groups[index] = current.copyWith(
+      name: trimmed,
+      description: description?.trim(),
+      colorHex: colorHex,
+      updatedAt: DateTime.now(),
+    );
+    await save();
+    notifyListeners();
+  }
+
+  Future<void> deleteGroup(StudyGroup group) async {
+    groups.removeWhere((item) => item.id == group.id);
+    await save();
+    notifyListeners();
+  }
+
+  Future<void> addDecksToGroup(
+    StudyGroup group,
+    Iterable<String> deckIds,
+  ) async {
+    final index = groups.indexWhere((item) => item.id == group.id);
+    if (index < 0) return;
+    final current = groups[index];
+    final merged = <String>{...current.deckIds, ..._validDeckIds(deckIds)};
+    if (merged.length == current.deckIds.length) return;
+    groups[index] = current.copyWith(
+      deckIds: merged.toList(),
+      updatedAt: DateTime.now(),
+    );
+    await save();
+    notifyListeners();
+  }
+
+  Future<void> removeDeckFromGroup(StudyGroup group, String deckId) async {
+    final index = groups.indexWhere((item) => item.id == group.id);
+    if (index < 0) return;
+    final current = groups[index];
+    if (!current.deckIds.contains(deckId)) return;
+    groups[index] = current.copyWith(
+      deckIds: [...current.deckIds]..remove(deckId),
+      updatedAt: DateTime.now(),
+    );
+    await save();
+    notifyListeners();
+  }
+
+  String _validateGroupName(String name, {String? excludeId}) {
+    final trimmed = name.trim();
+    if (trimmed.isEmpty) {
+      throw const FormatException('Nama grup tidak boleh kosong.');
+    }
+    final duplicate = groups.any(
+      (group) =>
+          group.id != excludeId &&
+          group.name.toLowerCase() == trimmed.toLowerCase(),
+    );
+    if (duplicate) {
+      throw const FormatException('Nama grup sudah digunakan.');
+    }
+    return trimmed;
+  }
+
+  List<String> _validDeckIds(Iterable<String> deckIds) {
+    final result = <String>[];
+    for (final id in deckIds) {
+      if (result.contains(id)) continue;
+      if (deckById(id) == null) continue;
+      result.add(id);
+    }
+    return result;
+  }
+
+  void _removeDeckFromGroups(String deckId) {
+    for (var i = 0; i < groups.length; i++) {
+      final group = groups[i];
+      if (!group.deckIds.contains(deckId)) continue;
+      groups[i] = group.copyWith(
+        deckIds: [...group.deckIds]..removeWhere((id) => id == deckId),
+        updatedAt: DateTime.now(),
+      );
+    }
   }
 
   int _nextOrder(StudyDeck deck) {
@@ -473,6 +678,22 @@ class StudyStore extends ChangeNotifier {
     hiddenDeckIds
       ..clear()
       ..addAll(backup.hiddenDeckIds);
+    final knownDeckIds = <String>{
+      ..._builtInDecks.map((deck) => deck.id),
+      ...customDecks.map((deck) => deck.id),
+    };
+    groups
+      ..clear()
+      ..addAll(
+        backup.groups.map(
+          (group) => group.deckIds.every(knownDeckIds.contains)
+              ? group
+              : group.copyWith(
+                  deckIds: group.deckIds.where(knownDeckIds.contains).toList(),
+                  updatedAt: DateTime.now(),
+                ),
+        ),
+      );
     _rebuildCards(await _parseBuiltInCards());
     final known = cards.map((card) => card.id).toSet();
     progress
@@ -508,10 +729,7 @@ class StudyStore extends ChangeNotifier {
   }
 }
 
-List<T> _objectList<T>(
-  Object? value,
-  T Function(Map<String, dynamic>) parse,
-) {
+List<T> _objectList<T>(Object? value, T Function(Map<String, dynamic>) parse) {
   if (value is! List) return <T>[];
   return [
     for (final item in value)

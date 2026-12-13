@@ -262,13 +262,11 @@ class _AboutCard extends StatelessWidget {
           Text('Tentang aplikasi', style: textTheme.titleMedium),
           const SizedBox(height: 8),
           Text(
-            'RiLearn adalah aplikasi hafalan kosakata dan kanji Jepang yang '
-            'bisa dipakai offline. Belajar dengan flashcard, tandai kartu '
-            'yang sudah hafal atau masih susah, dan impor daftar hafalanmu '
-            'sendiri lewat CSV.',
-            style: textTheme.bodySmall?.copyWith(
-              color: palette.textSecondary,
-            ),
+            'RiLearn adalah aplikasi belajar berbasis kartu yang bisa dipakai '
+            'offline untuk berbagai materi. Buat atau impor materi sendiri '
+            'lewat CSV, tandai kartu yang sudah dikuasai atau masih sulit, '
+            'dan pantau progres belajarmu setiap hari.',
+            style: textTheme.bodySmall?.copyWith(color: palette.textSecondary),
           ),
           const SizedBox(height: 12),
           Text(

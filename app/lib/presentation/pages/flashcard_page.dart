@@ -32,6 +32,7 @@ class _FlashcardPageState extends State<FlashcardPage>
   bool _isBack = false;
   int index = 0;
   late List<StudyCard> cards;
+  final Random _random = Random();
   late final AnimationController _flipController = AnimationController(
     vsync: this,
     duration: const Duration(milliseconds: 350),
@@ -99,10 +100,8 @@ class _FlashcardPageState extends State<FlashcardPage>
     final previous = index;
     final all = widget.store.cardsForDeck(deck);
     cards = all.where(_matchesFilter).toList();
-    if (random) cards.shuffle(Random());
-    index = cards.isEmpty || resetIndex
-        ? 0
-        : min(previous, cards.length - 1);
+    if (random) cards.shuffle(_random);
+    index = cards.isEmpty || resetIndex ? 0 : min(previous, cards.length - 1);
     _resetFlip();
   }
 
@@ -124,7 +123,7 @@ class _FlashcardPageState extends State<FlashcardPage>
       widget.store.settings.lastFilters[deck.id] = value;
       _refresh(resetIndex: true);
     });
-    widget.store.save();
+    widget.store.requestSave();
   }
 
   void _toggleRandom() {
@@ -162,7 +161,7 @@ class _FlashcardPageState extends State<FlashcardPage>
       if (difficult != null) item.difficult = difficult;
     });
     widget.store.recordCard(card);
-    widget.store.save();
+    widget.store.requestSave();
     if (!_matchesFilter(card)) {
       setState(() {
         cards.removeAt(index);
@@ -380,9 +379,7 @@ class _FlashcardPageState extends State<FlashcardPage>
     final readingStyle = _baseStyle(22 * _scale, japanese: true);
     final meaningStyle = _baseStyle(
       28 * _scale,
-      weight: current.category == CardCategory.kanji
-          ? null
-          : FontWeight.w600,
+      weight: current.category == CardCategory.kanji ? null : FontWeight.w600,
     );
     final exampleStyle = _baseStyle(
       16 * _scale,
@@ -406,9 +403,7 @@ class _FlashcardPageState extends State<FlashcardPage>
       softWrap: true,
       style: _baseStyle(
         _frontFontSize(current),
-        weight: current.category == CardCategory.kanji
-            ? null
-            : FontWeight.w600,
+        weight: current.category == CardCategory.kanji ? null : FontWeight.w600,
         japanese: true,
       ),
     );
@@ -607,5 +602,4 @@ class _FlashcardPageState extends State<FlashcardPage>
     CardFilter.memorized => 'Sudah hafal',
     CardFilter.difficult => 'Susah',
   };
-
 }

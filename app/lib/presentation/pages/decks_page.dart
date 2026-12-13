@@ -23,6 +23,11 @@ class DecksPage extends StatelessWidget {
             title: const Text('Daftar deck'),
             actions: [
               IconButton(
+                tooltip: 'Grup deck',
+                icon: const Icon(Icons.folder_outlined),
+                onPressed: () => Navigator.pushNamed(context, AppRoutes.groups),
+              ),
+              IconButton(
                 tooltip: 'Impor CSV',
                 icon: const Icon(Icons.upload_file),
                 onPressed: () =>

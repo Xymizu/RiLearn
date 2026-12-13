@@ -74,6 +74,47 @@ void main() {
     expect(restored.cardOverrides, isEmpty);
     expect(restored.deletedCardIds, isEmpty);
     expect(restored.hiddenDeckIds, isEmpty);
+    expect(restored.groups, isEmpty);
+  });
+
+  test('grup deck serialisasi mempertahankan deckIds dan warna', () {
+    final group = StudyGroup(
+      id: 'group-1',
+      name: 'Bahasa Jepang',
+      description: 'Deck dasar',
+      colorHex: '#0A6CFF',
+      deckIds: const ['kotoba-n5', 'kanji-n5'],
+      createdAt: DateTime(2026, 11, 7),
+      updatedAt: DateTime(2026, 11, 7),
+    );
+
+    final restored = StudyGroup.fromJson(group.toJson());
+    expect(restored.name, 'Bahasa Jepang');
+    expect(restored.deckIds, ['kotoba-n5', 'kanji-n5']);
+    expect(restored.colorHex, '#0A6CFF');
+    expect(restored.description, 'Deck dasar');
+  });
+
+  test('backup mempertahankan grup deck', () {
+    final group = StudyGroup(
+      id: 'group-1',
+      name: 'Bahasa Jepang',
+      deckIds: const ['kotoba-n5'],
+      createdAt: DateTime(2026, 11, 7),
+      updatedAt: DateTime(2026, 11, 7),
+    );
+    final backup = BackupData(
+      exportedAt: DateTime(2026, 11, 7),
+      settings: UserSettings(),
+      progress: const [],
+      streak: Streak(),
+      history: const [],
+      groups: [group],
+    );
+
+    final restored = BackupData.fromJson(backup.toJson());
+    expect(restored.schemaVersion, 2);
+    expect(restored.groups.single.deckIds, ['kotoba-n5']);
   });
 
   test('card dengan ID kosong ditolak', () {

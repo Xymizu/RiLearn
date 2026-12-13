@@ -8,7 +8,7 @@ import 'package:jpnarabu_app/presentation/pages/dashboard_page.dart';
 
 void main() {
   testWidgets(
-    'onboarding menampilkan welcome, panduan, lalu membuka dashboard',
+    'onboarding menampilkan logo, mengisi nama, lalu membuka dashboard',
     (WidgetTester tester) async {
       tester.view.physicalSize = const Size(800, 1600);
       tester.view.devicePixelRatio = 1;
@@ -16,23 +16,19 @@ void main() {
 
       await tester.pumpWidget(const MyApp());
 
-      expect(find.text('RiLearn'), findsOneWidget);
-      expect(find.text('by Xymizu / Ri'), findsNothing);
+      expect(
+        find.byWidgetPredicate(
+          (widget) => widget is Image && widget.semanticLabel == 'Logo RiLearn',
+        ),
+        findsOneWidget,
+      );
+      expect(find.text('RiLearn'), findsNothing);
 
       await tester.tap(find.text('Get Started'));
       await tester.pumpAndSettle();
 
-      expect(find.text('Cara belajar'), findsOneWidget);
-      expect(
-        find.text('Jangan skip ini, ini method belajarnya.'),
-        findsOneWidget,
-      );
-      expect(find.text('Pilih apa yang mau kamu hafal.'), findsOneWidget);
-
-      await tester.tap(find.text('Mengerti, lanjut'));
-      await tester.pumpAndSettle();
-
       expect(find.text('Siapa nama panggilanmu?'), findsOneWidget);
+      expect(find.text('Cara belajar'), findsNothing);
       expect(find.byTooltip('Kembali'), findsNothing);
 
       await tester.tap(find.text('Mulai'));
@@ -42,26 +38,11 @@ void main() {
       await tester.enterText(find.byType(TextField), 'Fahri');
       await tester.pump();
 
-      await tester.tap(find.text('Lupa method belajar? Klik disini'));
-      await tester.pumpAndSettle();
-      expect(find.text('Cara belajar'), findsOneWidget);
-
-      await tester.tap(find.text('Mengerti, lanjut'));
-      await tester.pumpAndSettle();
-      expect(find.text('Siapa nama panggilanmu?'), findsOneWidget);
-      expect(
-        tester.widget<TextField>(find.byType(TextField)).controller?.text,
-        'Fahri',
-      );
-
       await tester.tap(find.text('Mulai'));
       await tester.pumpAndSettle();
       expect(find.byType(DashboardPage), findsOneWidget);
       expect(find.text('Halo, Fahri'), findsOneWidget);
-
-      await tester.tap(find.text('Lupa method belajar? Klik disini'));
-      await tester.pumpAndSettle();
-      expect(find.text('Cara belajar'), findsOneWidget);
+      expect(find.text('Lupa method belajar? Klik disini'), findsNothing);
     },
   );
 
@@ -121,9 +102,7 @@ void main() {
       ),
     ];
 
-    await tester.pumpWidget(
-      MaterialApp(home: DashboardPage(store: store)),
-    );
+    await tester.pumpWidget(MaterialApp(home: DashboardPage(store: store)));
     expect(find.text('0%'), findsOneWidget);
     expect(find.text('0 kartu sudah hafal'), findsOneWidget);
 

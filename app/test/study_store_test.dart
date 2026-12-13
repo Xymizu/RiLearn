@@ -54,9 +54,7 @@ void main() {
   );
 
   test('importDeck membuat kategori kustom beserta kartunya', () async {
-    final file = File(
-      '${Directory.systemTemp.path}/jpnarabu-import-test.json',
-    );
+    final file = File('${Directory.systemTemp.path}/jpnarabu-import-test.json');
     addTearDown(() async {
       if (await file.exists()) await file.delete();
     });
@@ -163,49 +161,141 @@ void main() {
     );
   });
 
-  test('hapus kategori bawaan menyembunyikan, kategori kustom permanen', () async {
+  test(
+    'hapus kategori bawaan menyembunyikan, kategori kustom permanen',
+    () async {
+      final file = File(
+        '${Directory.systemTemp.path}/jpnarabu-delete-deck-test.json',
+      );
+      addTearDown(() async {
+        if (await file.exists()) await file.delete();
+      });
+      final store = StudyStore(storageFile: file);
+      await store.load();
+      final builtIn = store.builtInDecks.first;
+
+      await store.deleteDeck(builtIn);
+      expect(store.hiddenDeckIds, contains(builtIn.id));
+      expect(store.visibleDecks.any((deck) => deck.id == builtIn.id), isFalse);
+      expect(
+        store.visibleCards.any((card) => card.resolvedDeckId == builtIn.id),
+        isFalse,
+      );
+
+      await store.restoreHiddenDecks();
+      expect(store.hiddenDeckIds, isEmpty);
+      expect(store.visibleDecks.any((deck) => deck.id == builtIn.id), isTrue);
+
+      final custom = await store.importDeck(
+        name: 'Kotoba Hapus',
+        category: CardCategory.kotoba,
+        level: CardLevel.n5,
+        csvContent: '猫 (ねこ),kucing\n',
+        sourceName: 'hapus.csv',
+      );
+      final card = store.cardsForDeck(custom).single;
+      store.progressFor(card.id).memorized = true;
+
+      await store.deleteDeck(custom);
+      expect(store.deckById(custom.id), isNull);
+      expect(store.customDecks, isEmpty);
+      expect(store.cardsForDeck(custom), isEmpty);
+      expect(store.progress.containsKey(card.id), isFalse);
+    },
+  );
+
+  test('CRUD grup deck dan pembersihan referensi deck', () async {
+    final file = File('${Directory.systemTemp.path}/jpnarabu-group-test.json');
+    addTearDown(() async {
+      if (await file.exists()) await file.delete();
+    });
+    final store = StudyStore(storageFile: file);
+    await store.load();
+    final kotoba = store.builtInDecks.firstWhere(
+      (deck) => deck.id == 'kotoba-n5',
+    );
+    final kanji = store.builtInDecks.firstWhere(
+      (deck) => deck.id == 'kanji-n5',
+    );
+
+    final group = await store.createGroup(
+      name: 'Bahasa Jepang',
+      deckIds: [kotoba.id, kanji.id],
+    );
+    expect(store.groups.single.id, group.id);
+    expect(store.decksForGroup(group), hasLength(2));
+    expect(
+      store.cardCountForGroup(group),
+      store.cardsForDeck(kotoba).length + store.cardsForDeck(kanji).length,
+    );
+
+    expect(
+      () => store.createGroup(name: 'bahasa jepang'),
+      throwsFormatException,
+    );
+    expect(() => store.createGroup(name: '   '), throwsFormatException);
+
+    await store.updateGroup(group, name: 'Bahasa Jepang Dasar');
+    expect(store.groupById(group.id)?.name, 'Bahasa Jepang Dasar');
+
+    final before = store.groupById(group.id)!.deckIds.length;
+    await store.addDecksToGroup(store.groupById(group.id)!, [kotoba.id]);
+    expect(store.groupById(group.id)!.deckIds.length, before);
+
+    final card = store.cardsForDeck(kotoba).first;
+    store.progressFor(card.id).memorized = true;
+    expect(store.memorizedCountForGroup(store.groupById(group.id)!), 1);
+
+    final reloaded = StudyStore(storageFile: file);
+    await reloaded.load();
+    expect(reloaded.groupById(group.id)?.name, 'Bahasa Jepang Dasar');
+
+    final custom = await reloaded.importDeck(
+      name: 'Deck Grup',
+      category: CardCategory.kotoba,
+      level: CardLevel.n5,
+      csvContent: '猫 (ねこ),kucing\n',
+      sourceName: 'grup.csv',
+    );
+    await reloaded.addDecksToGroup(reloaded.groupById(group.id)!, [custom.id]);
+    expect(reloaded.groupById(group.id)!.deckIds, contains(custom.id));
+
+    await reloaded.deleteDeck(custom);
+    expect(reloaded.groupById(group.id)!.deckIds, isNot(contains(custom.id)));
+
+    await reloaded.deleteGroup(reloaded.groupById(group.id)!);
+    expect(reloaded.groups, isEmpty);
+  });
+
+  test('applyBackup membuang deckId tak dikenal dari grup', () async {
     final file = File(
-      '${Directory.systemTemp.path}/jpnarabu-delete-deck-test.json',
+      '${Directory.systemTemp.path}/jpnarabu-group-backup-test.json',
     );
     addTearDown(() async {
       if (await file.exists()) await file.delete();
     });
     final store = StudyStore(storageFile: file);
     await store.load();
-    final builtIn = store.builtInDecks.first;
 
-    await store.deleteDeck(builtIn);
-    expect(store.hiddenDeckIds, contains(builtIn.id));
-    expect(
-      store.visibleDecks.any((deck) => deck.id == builtIn.id),
-      isFalse,
-    );
-    expect(
-      store.visibleCards.any((card) => card.resolvedDeckId == builtIn.id),
-      isFalse,
+    await store.applyBackup(
+      BackupData(
+        exportedAt: DateTime(2026, 11, 7),
+        settings: UserSettings(),
+        progress: const [],
+        streak: Streak(),
+        history: const [],
+        groups: [
+          StudyGroup(
+            id: 'group-1',
+            name: 'Bahasa Jepang',
+            deckIds: const ['kotoba-n5', 'deck-tidak-ada'],
+            createdAt: DateTime(2026, 11, 7),
+            updatedAt: DateTime(2026, 11, 7),
+          ),
+        ],
+      ),
     );
 
-    await store.restoreHiddenDecks();
-    expect(store.hiddenDeckIds, isEmpty);
-    expect(
-      store.visibleDecks.any((deck) => deck.id == builtIn.id),
-      isTrue,
-    );
-
-    final custom = await store.importDeck(
-      name: 'Kotoba Hapus',
-      category: CardCategory.kotoba,
-      level: CardLevel.n5,
-      csvContent: '猫 (ねこ),kucing\n',
-      sourceName: 'hapus.csv',
-    );
-    final card = store.cardsForDeck(custom).single;
-    store.progressFor(card.id).memorized = true;
-
-    await store.deleteDeck(custom);
-    expect(store.deckById(custom.id), isNull);
-    expect(store.customDecks, isEmpty);
-    expect(store.cardsForDeck(custom), isEmpty);
-    expect(store.progress.containsKey(card.id), isFalse);
+    expect(store.groups.single.deckIds, ['kotoba-n5']);
   });
 }
