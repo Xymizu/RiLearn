@@ -7,6 +7,7 @@ import '../../core/theme/app_fonts.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/widgets/app_card.dart';
 import '../../data/repositories/study_store.dart';
+import '../../data/services/fsrs_scheduler_service.dart';
 import '../../domain/models/card_models.dart';
 
 class FlashcardPage extends StatefulWidget {
@@ -56,6 +57,9 @@ class _FlashcardPageState extends State<FlashcardPage>
   CardCategory get category => deck.category;
   CardLevel get level => deck.level;
 
+  bool get fsrsMode =>
+      widget.store.schedulerModeFor(deck.id) == SchedulerMode.fsrs;
+
   double get _scale => widget.store.settings.flashcardTextScale;
 
   @override
@@ -98,9 +102,13 @@ class _FlashcardPageState extends State<FlashcardPage>
 
   void _refresh({bool resetIndex = false}) {
     final previous = index;
-    final all = widget.store.cardsForDeck(deck);
-    cards = all.where(_matchesFilter).toList();
-    if (random) cards.shuffle(_random);
+    if (fsrsMode) {
+      cards = widget.store.dueCardsForDeck(deck);
+    } else {
+      final all = widget.store.cardsForDeck(deck);
+      cards = all.where(_matchesFilter).toList();
+      if (random) cards.shuffle(_random);
+    }
     index = cards.isEmpty || resetIndex ? 0 : min(previous, cards.length - 1);
     _resetFlip();
   }
@@ -172,6 +180,19 @@ class _FlashcardPageState extends State<FlashcardPage>
     }
   }
 
+  Future<void> _rate(ReviewRating rating) async {
+    if (cards.isEmpty) return;
+    final card = cards[index];
+    await widget.store.reviewCard(card, rating);
+    if (!mounted) return;
+    setState(() {
+      cards.removeAt(index);
+      if (index >= cards.length) index = cards.length - 1;
+      if (index < 0) index = 0;
+      _resetFlip();
+    });
+  }
+
   double _frontFontSize(StudyCard card) {
     final length = card.front.length;
     final double base;
@@ -226,25 +247,36 @@ class _FlashcardPageState extends State<FlashcardPage>
         child: ListView(
           padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
           children: [
-            SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: Row(
-                children: [
-                  for (final item in CardFilter.values)
-                    Padding(
-                      padding: const EdgeInsets.only(right: 8),
-                      child: ChoiceChip(
-                        label: Text(_filterLabel(item)),
-                        selected: filter == item,
-                        onSelected: (_) => _setFilter(item),
+            if (fsrsMode) ...[
+              _buildFsrsHeader(textTheme, palette),
+              const SizedBox(height: 16),
+            ] else ...[
+              SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: Row(
+                  children: [
+                    for (final item in CardFilter.values)
+                      Padding(
+                        padding: const EdgeInsets.only(right: 8),
+                        child: ChoiceChip(
+                          label: Text(_filterLabel(item)),
+                          selected: filter == item,
+                          onSelected: (_) => _setFilter(item),
+                        ),
                       ),
-                    ),
-                ],
+                  ],
+                ),
               ),
-            ),
-            const SizedBox(height: 16),
+              const SizedBox(height: 16),
+            ],
             if (current == null)
-              AppCard(child: const Text('Belum ada kartu pada filter ini.'))
+              AppCard(
+                child: Text(
+                  fsrsMode
+                      ? 'Tidak ada kartu yang jatuh tempo hari ini.'
+                      : 'Belum ada kartu pada filter ini.',
+                ),
+              )
             else ...[
               Row(
                 children: [
@@ -256,18 +288,19 @@ class _FlashcardPageState extends State<FlashcardPage>
                     ),
                   ),
                   const Spacer(),
-                  FilterChip(
-                    avatar: Icon(
-                      Icons.shuffle,
-                      size: 18,
-                      color: random
-                          ? Theme.of(context).colorScheme.onPrimary
-                          : palette.textSecondary,
+                  if (!fsrsMode)
+                    FilterChip(
+                      avatar: Icon(
+                        Icons.shuffle,
+                        size: 18,
+                        color: random
+                            ? Theme.of(context).colorScheme.onPrimary
+                            : palette.textSecondary,
+                      ),
+                      label: const Text('Acak'),
+                      selected: random,
+                      onSelected: (_) => _toggleRandom(),
                     ),
-                    label: const Text('Acak'),
-                    selected: random,
-                    onSelected: (_) => _toggleRandom(),
-                  ),
                 ],
               ),
               const SizedBox(height: 8),
@@ -276,7 +309,30 @@ class _FlashcardPageState extends State<FlashcardPage>
           ],
         ),
       ),
-      bottomNavigationBar: current == null ? null : _buildBottomBar(current),
+      bottomNavigationBar: current == null
+          ? null
+          : (fsrsMode
+                ? _buildFsrsBottomBar(current)
+                : _buildBottomBar(current)),
+    );
+  }
+
+  Widget _buildFsrsHeader(TextTheme textTheme, AppPalette palette) {
+    final counts = widget.store.queueCountsForDeck(deck);
+    return Row(
+      children: [
+        Icon(Icons.auto_awesome, size: 18, color: palette.primary),
+        const SizedBox(width: 8),
+        Expanded(
+          child: Text(
+            'FSRS · ${counts.due} jatuh tempo · ${counts.newCards} kartu baru',
+            style: textTheme.bodySmall?.copyWith(
+              color: palette.textSecondary,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ),
+      ],
     );
   }
 
@@ -469,6 +525,51 @@ class _FlashcardPageState extends State<FlashcardPage>
     }
   }
 
+  Widget _buildFsrsBottomBar(StudyCard current) {
+    final palette = AppPalette.of(context);
+    final colors = {
+      ReviewRating.again: palette.danger,
+      ReviewRating.hard: palette.warning,
+      ReviewRating.good: palette.primary,
+      ReviewRating.easy: palette.success,
+    };
+    return SafeArea(
+      top: false,
+      child: Container(
+        padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+        decoration: BoxDecoration(
+          color: palette.surface1,
+          border: Border(top: BorderSide(color: palette.divider)),
+        ),
+        child: Row(
+          children: [
+            for (final rating in ReviewRating.values)
+              Expanded(
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 3),
+                  child: _FsrsRatingButton(
+                    label: rating.label,
+                    interval: _formatInterval(
+                      widget.store.previewDueFor(current, rating),
+                    ),
+                    color: colors[rating]!,
+                    onPressed: () => _rate(rating),
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  String _formatInterval(DateTime due) {
+    final diff = due.difference(DateTime.now().toUtc());
+    if (diff.inMinutes < 60) return '${max(1, diff.inMinutes)} mnt';
+    if (diff.inHours < 24) return '${diff.inHours} jam';
+    return '${diff.inDays} hr';
+  }
+
   Widget _buildBottomBar(StudyCard current) {
     final palette = AppPalette.of(context);
     final difficult = widget.store.progressFor(current.id).difficult;
@@ -602,4 +703,49 @@ class _FlashcardPageState extends State<FlashcardPage>
     CardFilter.memorized => 'Sudah hafal',
     CardFilter.difficult => 'Susah',
   };
+}
+
+class _FsrsRatingButton extends StatelessWidget {
+  const _FsrsRatingButton({
+    required this.label,
+    required this.interval,
+    required this.color,
+    required this.onPressed,
+  });
+
+  final String label;
+  final String interval;
+  final Color color;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    return OutlinedButton(
+      style: OutlinedButton.styleFrom(
+        minimumSize: const Size.fromHeight(58),
+        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
+        foregroundColor: color,
+        side: BorderSide(color: color.withValues(alpha: 0.5)),
+      ),
+      onPressed: onPressed,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(
+            label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+          ),
+          const SizedBox(height: 2),
+          Text(
+            interval,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(fontSize: 10, color: color.withValues(alpha: 0.8)),
+          ),
+        ],
+      ),
+    );
+  }
 }

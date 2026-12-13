@@ -269,4 +269,52 @@ void main() {
     expect(find.text('猫'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets('mode FSRS menampilkan rating dan mengurangi antrian', (
+    tester,
+  ) async {
+    final store = _MemoryStudyStore()
+      ..cards = [
+        _card(id: 'a', front: '猫'),
+        _card(id: 'b', front: '水', reading: 'みず', meaning: 'air'),
+      ];
+    store.settings.deckSchedulers['kotoba-n5'] = SchedulerMode.fsrs;
+
+    await tester.pumpWidget(_app(store, category: CardCategory.kotoba));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Sudah hafal'), findsNothing);
+    for (final label in ['Lagi', 'Sulit', 'Bagus', 'Mudah']) {
+      expect(find.text(label), findsOneWidget);
+    }
+    expect(find.text('1 / 2'), findsOneWidget);
+
+    await tester.tap(find.text('Bagus'));
+    await tester.pumpAndSettle();
+    expect(find.text('1 / 1'), findsOneWidget);
+
+    await tester.tap(find.text('Bagus'));
+    await tester.pumpAndSettle();
+    expect(
+      find.text('Tidak ada kartu yang jatuh tempo hari ini.'),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('tombol rating FSRS rapi di layar kecil 320 dp', (tester) async {
+    tester.view.physicalSize = const Size(320, 640);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+
+    final store = _MemoryStudyStore()..cards = [_card(id: 'a', front: '猫')];
+    store.settings.deckSchedulers['kotoba-n5'] = SchedulerMode.fsrs;
+
+    await tester.pumpWidget(_app(store, category: CardCategory.kotoba));
+    await tester.pumpAndSettle();
+
+    expect(tester.takeException(), isNull);
+    for (final label in ['Lagi', 'Sulit', 'Bagus', 'Mudah']) {
+      expect(find.text(label), findsOneWidget);
+    }
+  });
 }

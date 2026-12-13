@@ -110,6 +110,46 @@ class _DeckEditorPageState extends State<DeckEditorPage> {
             child: Column(
               children: [
                 Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Mode ulangan',
+                        style: textTheme.bodySmall?.copyWith(
+                          color: palette.textSecondary,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      SizedBox(
+                        width: double.infinity,
+                        child: SegmentedButton<SchedulerMode>(
+                          showSelectedIcon: false,
+                          segments: const [
+                            ButtonSegment(
+                              value: SchedulerMode.manual,
+                              label: Text('Normal'),
+                            ),
+                            ButtonSegment(
+                              value: SchedulerMode.fsrs,
+                              label: Text('FSRS'),
+                            ),
+                          ],
+                          selected: {
+                            widget.store.schedulerModeFor(deck.id),
+                          },
+                          onSelectionChanged: (value) =>
+                              widget.store.setSchedulerMode(
+                                deck.id,
+                                value.first,
+                              ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                Padding(
                   padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,

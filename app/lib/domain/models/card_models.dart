@@ -10,6 +10,8 @@ enum AppTheme { light, dark }
 
 enum FlashcardTextSize { kecil, sedang, besar }
 
+enum SchedulerMode { manual, fsrs }
+
 class StudyDeck {
   const StudyDeck({
     required this.id,
@@ -194,6 +196,13 @@ class CardProgress {
     this.difficult = false,
     this.timesSeen = 0,
     this.lastSeen,
+    this.fsrsState,
+    this.fsrsStep,
+    this.fsrsStability,
+    this.fsrsDifficulty,
+    this.fsrsDue,
+    this.fsrsLastReview,
+    this.fsrsIntroducedAt,
   });
 
   final String cardId;
@@ -202,12 +211,31 @@ class CardProgress {
   int timesSeen;
   DateTime? lastSeen;
 
+  int? fsrsState;
+  int? fsrsStep;
+  double? fsrsStability;
+  double? fsrsDifficulty;
+  DateTime? fsrsDue;
+  DateTime? fsrsLastReview;
+  DateTime? fsrsIntroducedAt;
+
+  bool get isNewForFsrs => fsrsState == null;
+
   Map<String, dynamic> toJson() => {
     'cardId': cardId,
     'memorized': memorized,
     'difficult': difficult,
     'timesSeen': timesSeen,
     'lastSeen': lastSeen?.toIso8601String(),
+    if (fsrsState != null) 'fsrsState': fsrsState,
+    if (fsrsStep != null) 'fsrsStep': fsrsStep,
+    if (fsrsStability != null) 'fsrsStability': fsrsStability,
+    if (fsrsDifficulty != null) 'fsrsDifficulty': fsrsDifficulty,
+    if (fsrsDue != null) 'fsrsDue': fsrsDue!.toIso8601String(),
+    if (fsrsLastReview != null)
+      'fsrsLastReview': fsrsLastReview!.toIso8601String(),
+    if (fsrsIntroducedAt != null)
+      'fsrsIntroducedAt': fsrsIntroducedAt!.toIso8601String(),
   };
 
   factory CardProgress.fromJson(Map<String, dynamic> json) => CardProgress(
@@ -218,6 +246,19 @@ class CardProgress {
     lastSeen: json['lastSeen'] == null
         ? null
         : DateTime.parse(json['lastSeen'] as String),
+    fsrsState: (json['fsrsState'] as num?)?.toInt(),
+    fsrsStep: (json['fsrsStep'] as num?)?.toInt(),
+    fsrsStability: (json['fsrsStability'] as num?)?.toDouble(),
+    fsrsDifficulty: (json['fsrsDifficulty'] as num?)?.toDouble(),
+    fsrsDue: json['fsrsDue'] == null
+        ? null
+        : DateTime.parse(json['fsrsDue'] as String),
+    fsrsLastReview: json['fsrsLastReview'] == null
+        ? null
+        : DateTime.parse(json['fsrsLastReview'] as String),
+    fsrsIntroducedAt: json['fsrsIntroducedAt'] == null
+        ? null
+        : DateTime.parse(json['fsrsIntroducedAt'] as String),
   );
 }
 
@@ -269,20 +310,29 @@ class UserSettings {
   UserSettings({
     this.theme = AppTheme.dark,
     this.dailyTarget = 10,
+    this.dailyTargetEnabled = true,
     this.nickname,
     this.showOnyomi = true,
     this.showExamples = true,
     this.flashcardTextSize = FlashcardTextSize.sedang,
+    this.fsrsDesiredRetention = 0.9,
+    this.fsrsNewCardsPerDay = 10,
     Map<String, CardFilter>? lastFilters,
-  }) : lastFilters = lastFilters ?? {};
+    Map<String, SchedulerMode>? deckSchedulers,
+  }) : lastFilters = lastFilters ?? {},
+       deckSchedulers = deckSchedulers ?? {};
 
   AppTheme theme;
   int dailyTarget;
+  bool dailyTargetEnabled;
   String? nickname;
   bool showOnyomi;
   bool showExamples;
   FlashcardTextSize flashcardTextSize;
+  double fsrsDesiredRetention;
+  int fsrsNewCardsPerDay;
   final Map<String, CardFilter> lastFilters;
+  final Map<String, SchedulerMode> deckSchedulers;
 
   double get flashcardTextScale => switch (flashcardTextSize) {
     FlashcardTextSize.kecil => 0.8,
@@ -290,27 +340,51 @@ class UserSettings {
     FlashcardTextSize.besar => 1.3,
   };
 
+  SchedulerMode schedulerModeFor(String deckId) =>
+      deckSchedulers[deckId] ?? SchedulerMode.manual;
+
   Map<String, dynamic> toJson() => {
     'theme': theme.name,
     'dailyTarget': dailyTarget,
+    'dailyTargetEnabled': dailyTargetEnabled,
     'nickname': nickname,
     'showOnyomi': showOnyomi,
     'showExamples': showExamples,
     'flashcardTextSize': flashcardTextSize.name,
+    'fsrsDesiredRetention': fsrsDesiredRetention,
+    'fsrsNewCardsPerDay': fsrsNewCardsPerDay,
     'lastFilters': lastFilters.map((key, value) => MapEntry(key, value.name)),
+    'deckSchedulers': deckSchedulers.map(
+      (key, value) => MapEntry(key, value.name),
+    ),
   };
 
   factory UserSettings.fromJson(Map<String, dynamic> json) => UserSettings(
     theme: AppTheme.values.byName(json['theme'] as String? ?? 'dark'),
     dailyTarget: json['dailyTarget'] as int? ?? 10,
+    dailyTargetEnabled: json['dailyTargetEnabled'] as bool? ?? true,
     nickname: json['nickname'] as String?,
     showOnyomi: json['showOnyomi'] as bool? ?? true,
     showExamples: json['showExamples'] as bool? ?? true,
     flashcardTextSize: _parseFlashcardTextSize(json['flashcardTextSize']),
+    fsrsDesiredRetention: (json['fsrsDesiredRetention'] as num?)?.toDouble() ?? 0.9,
+    fsrsNewCardsPerDay: json['fsrsNewCardsPerDay'] as int? ?? 10,
     lastFilters: (json['lastFilters'] as Map<String, dynamic>? ?? {}).map(
       (key, value) => MapEntry(key, CardFilter.values.byName(value as String)),
     ),
+    deckSchedulers:
+        (json['deckSchedulers'] as Map<String, dynamic>? ?? {}).map(
+          (key, value) =>
+              MapEntry(key, _parseSchedulerMode(value)),
+        ),
   );
+}
+
+SchedulerMode _parseSchedulerMode(Object? value) {
+  for (final mode in SchedulerMode.values) {
+    if (mode.name == value) return mode;
+  }
+  return SchedulerMode.manual;
 }
 
 FlashcardTextSize _parseFlashcardTextSize(Object? value) {
@@ -327,7 +401,7 @@ class BackupData {
     required this.progress,
     required this.streak,
     required this.history,
-    this.schemaVersion = 2,
+    this.schemaVersion = 3,
     this.customDecks = const [],
     this.customCards = const [],
     this.cardOverrides = const [],
@@ -368,7 +442,7 @@ class BackupData {
 
   factory BackupData.fromJson(Map<String, dynamic> json) {
     final version = json['schemaVersion'];
-    if (version != 1 && version != 2) {
+    if (version != 1 && version != 2 && version != 3) {
       throw const FormatException('Versi backup tidak didukung.');
     }
     return BackupData(

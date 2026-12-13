@@ -188,20 +188,96 @@ class _SettingsPageState extends State<SettingsPage> {
                   ),
                 ),
                 const SizedBox(height: 20),
-                DropdownButtonFormField<int>(
-                  initialValue: widget.store.settings.dailyTarget,
-                  decoration: const InputDecoration(labelText: 'Target harian'),
-                  items: [5, 10, 20, 50]
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('Aktifkan target harian'),
+                  subtitle: const Text(
+                    'Streak bertambah setelah target aktivitas tercapai. '
+                    'Jika dimatikan, satu aktivitas pun sudah dihitung.',
+                  ),
+                  value: widget.store.settings.dailyTargetEnabled,
+                  onChanged: (value) => setState(() {
+                    widget.store.settings.dailyTargetEnabled = value;
+                    widget.store.save();
+                  }),
+                ),
+                if (widget.store.settings.dailyTargetEnabled)
+                  DropdownButtonFormField<int>(
+                    initialValue: widget.store.settings.dailyTarget,
+                    decoration: const InputDecoration(
+                      labelText: 'Target harian',
+                    ),
+                    items: [5, 10, 20, 50]
+                        .map(
+                          (value) => DropdownMenuItem(
+                            value: value,
+                            child: Text('$value aktivitas'),
+                          ),
+                        )
+                        .toList(),
+                    onChanged: (value) => setState(() {
+                      if (value != null) {
+                        widget.store.settings.dailyTarget = value;
+                      }
+                      widget.store.save();
+                    }),
+                  ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 12),
+          AppCard(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('Preferensi FSRS', style: textTheme.titleMedium),
+                const SizedBox(height: 4),
+                Text(
+                  'Pilih mode Normal atau FSRS per kategori lewat menu opsi '
+                  'deck. Pengaturan di bawah dipakai untuk kategori ber-FSRS.',
+                  style: textTheme.bodySmall?.copyWith(
+                    color: palette.textSecondary,
+                  ),
+                ),
+                const SizedBox(height: 12),
+                DropdownButtonFormField<double>(
+                  initialValue: widget.store.settings.fsrsDesiredRetention,
+                  decoration: const InputDecoration(
+                    labelText: 'Target retensi',
+                  ),
+                  items: [0.8, 0.85, 0.9, 0.95]
                       .map(
                         (value) => DropdownMenuItem(
                           value: value,
-                          child: Text('$value aktivitas'),
+                          child: Text('${(value * 100).round()}%'),
                         ),
                       )
                       .toList(),
                   onChanged: (value) => setState(() {
                     if (value != null) {
-                      widget.store.settings.dailyTarget = value;
+                      widget.store.settings.fsrsDesiredRetention = value;
+                    }
+                    widget.store.save();
+                  }),
+                ),
+                const SizedBox(height: 12),
+                DropdownButtonFormField<int>(
+                  initialValue: widget.store.settings.fsrsNewCardsPerDay,
+                  decoration: const InputDecoration(
+                    labelText: 'Kartu baru per hari',
+                  ),
+                  items: [5, 10, 20, 30, 50]
+                      .map(
+                        (value) => DropdownMenuItem(
+                          value: value,
+                          child: Text('$value kartu'),
+                        ),
+                      )
+                      .toList(),
+                  onChanged: (value) => setState(() {
+                    if (value != null) {
+                      widget.store.settings.fsrsNewCardsPerDay = value;
                     }
                     widget.store.save();
                   }),

@@ -8,6 +8,7 @@ import 'package:flutter/services.dart';
 import 'package:path_provider/path_provider.dart';
 
 import '../../domain/models/card_models.dart';
+import '../services/fsrs_scheduler_service.dart';
 import '../sources/csv_card_loader.dart';
 
 class StudyStore extends ChangeNotifier {
@@ -463,6 +464,7 @@ class StudyStore extends ChangeNotifier {
         progress.remove(id);
       }
       settings.lastFilters.remove(deck.id);
+      settings.deckSchedulers.remove(deck.id);
       _removeDeckFromGroups(deck.id);
     }
     _invalidateCardCaches();
@@ -614,6 +616,92 @@ class StudyStore extends ChangeNotifier {
     notifyListeners();
   }
 
+  FsrsSchedulerService get _fsrs => FsrsSchedulerService(
+    desiredRetention: settings.fsrsDesiredRetention,
+  );
+
+  SchedulerMode schedulerModeFor(String deckId) =>
+      settings.schedulerModeFor(deckId);
+
+  Future<void> setSchedulerMode(String deckId, SchedulerMode mode) async {
+    if (settings.schedulerModeFor(deckId) == mode) return;
+    settings.deckSchedulers[deckId] = mode;
+    await save();
+    notifyListeners();
+  }
+
+  List<StudyCard> dueCardsForDeck(StudyDeck deck, {DateTime? now}) {
+    final current = now ?? DateTime.now();
+    final service = _fsrs;
+    final newCards = <StudyCard>[];
+    final dueCards = <({StudyCard card, DateTime due})>[];
+    var introducedToday = 0;
+    for (final card in cardsForDeck(deck)) {
+      final item = progress[card.id];
+      if (item == null || item.isNewForFsrs) {
+        newCards.add(card);
+        continue;
+      }
+      if (item.fsrsIntroducedAt != null &&
+          _isSameDay(item.fsrsIntroducedAt!.toLocal(), current.toLocal())) {
+        introducedToday++;
+      }
+      if (service.isDue(item, current)) {
+        dueCards.add((card: card, due: item.fsrsDue ?? current));
+      }
+    }
+    dueCards.sort((a, b) => a.due.compareTo(b.due));
+    final remainingNew = settings.fsrsNewCardsPerDay <= 0
+        ? newCards.length
+        : max(0, settings.fsrsNewCardsPerDay - introducedToday);
+    newCards.sort((a, b) => a.order.compareTo(b.order));
+    return [
+      for (final entry in dueCards) entry.card,
+      ...newCards.take(remainingNew),
+    ];
+  }
+
+  ({int due, int newCards}) queueCountsForDeck(StudyDeck deck, {DateTime? now}) {
+    final current = now ?? DateTime.now();
+    final service = _fsrs;
+    var due = 0;
+    var newCards = 0;
+    var introducedToday = 0;
+    for (final card in cardsForDeck(deck)) {
+      final item = progress[card.id];
+      if (item == null || item.isNewForFsrs) {
+        newCards++;
+        continue;
+      }
+      if (item.fsrsIntroducedAt != null &&
+          _isSameDay(item.fsrsIntroducedAt!.toLocal(), current.toLocal())) {
+        introducedToday++;
+      }
+      if (service.isDue(item, current)) due++;
+    }
+    final remainingNew = settings.fsrsNewCardsPerDay <= 0
+        ? newCards
+        : max(0, settings.fsrsNewCardsPerDay - introducedToday);
+    return (due: due, newCards: min(newCards, remainingNew));
+  }
+
+  Future<void> reviewCard(StudyCard card, ReviewRating rating) async {
+    final item = progressFor(card.id);
+    _fsrs.review(item, rating);
+    item.timesSeen++;
+    item.lastSeen = DateTime.now();
+    item.memorized = _fsrs.isGraduated(item);
+    item.difficult = rating == ReviewRating.again;
+    _recordActivity(cards: 1);
+    await save();
+    notifyListeners();
+  }
+
+  DateTime previewDueFor(StudyCard card, ReviewRating rating) {
+    final item = progress[card.id] ?? CardProgress(cardId: card.id);
+    return _fsrs.previewDue(item, rating);
+  }
+
   void _recordActivity({int cards = 0}) {
     final today = DateTime.now();
     final key = DateTime(today.year, today.month, today.day);
@@ -632,7 +720,8 @@ class StudyStore extends ChangeNotifier {
   void _updateStreak(DateTime today) {
     final target = settings.dailyTarget;
     final log = history.firstWhere((item) => _isSameDay(item.date, today));
-    if (log.total < target) return;
+    if (log.total <= 0) return;
+    if (settings.dailyTargetEnabled && log.total < target) return;
     if (_isSameDay(streak.lastCompleted, today)) return;
     final yesterday = today.subtract(const Duration(days: 1));
     streak.current = _isSameDay(streak.lastCompleted, yesterday)

@@ -114,9 +114,13 @@ class DashboardPage extends StatelessWidget {
                     const SizedBox(width: 8),
                     Expanded(
                       child: _SummaryCard(
-                        label: 'Target hari ini',
-                        value:
-                            '${store.activityToday()} / ${store.settings.dailyTarget}',
+                        label: store.settings.dailyTargetEnabled
+                            ? 'Target hari ini'
+                            : 'Aktivitas hari ini',
+                        value: store.settings.dailyTargetEnabled
+                            ? '${store.activityToday()} / '
+                                  '${store.settings.dailyTarget}'
+                            : '${store.activityToday()}',
                       ),
                     ),
                   ],
@@ -250,6 +254,12 @@ class _DeckTile extends StatelessWidget {
     final cards = store.cardsForDeck(deck);
     final done = store.memorizedCountFor(cards);
     final percent = cards.isEmpty ? 0 : done * 100 ~/ cards.length;
+    final fsrs = store.schedulerModeFor(deck.id) == SchedulerMode.fsrs;
+    final counts = fsrs ? store.queueCountsForDeck(deck) : null;
+    final summary = fsrs
+        ? '${counts!.due} jatuh tempo · ${counts.newCards} baru · '
+              '${cards.length} kartu'
+        : '$percent% · $done/${cards.length} kartu';
     return Padding(
       padding: const EdgeInsets.only(bottom: 8),
       child: AppCard(
@@ -264,7 +274,7 @@ class _DeckTile extends StatelessWidget {
               mainAxisSize: MainAxisSize.min,
               children: [
                 Text(
-                  '$percent% · $done/${cards.length} kartu',
+                  summary,
                   style: textTheme.bodySmall?.copyWith(
                     color: palette.textSecondary,
                   ),

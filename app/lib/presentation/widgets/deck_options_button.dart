@@ -58,6 +58,65 @@ class DeckOptionsButton extends StatelessWidget {
     );
   }
 
+  Future<void> _configureScheduler(BuildContext context) async {
+    var selected = store.schedulerModeFor(deck.id);
+    final result = await showDialog<SchedulerMode>(
+      context: context,
+      builder: (context) => StatefulBuilder(
+        builder: (context, setState) => AlertDialog(
+          title: const Text('Sistem ulangan'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              SegmentedButton<SchedulerMode>(
+                showSelectedIcon: false,
+                segments: const [
+                  ButtonSegment(
+                    value: SchedulerMode.manual,
+                    label: Text('Normal'),
+                  ),
+                  ButtonSegment(
+                    value: SchedulerMode.fsrs,
+                    label: Text('FSRS'),
+                  ),
+                ],
+                selected: {selected},
+                onSelectionChanged: (value) =>
+                    setState(() => selected = value.first),
+              ),
+              const SizedBox(height: 12),
+              Text(
+                selected == SchedulerMode.fsrs
+                    ? 'Kartu muncul sesuai jadwal FSRS: yang jatuh tempo '
+                          'ditambah kartu baru sesuai batas harian.'
+                    : 'Mode sekarang: tandai "sudah hafal" atau "susah" '
+                          'secara manual tanpa penjadwalan.',
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('Batal'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(context, selected),
+              child: const Text('Simpan'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (result == null) return;
+    await store.setSchedulerMode(deck.id, result);
+    if (!context.mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text('Mode ulangan "${deck.name}" diperbarui.')),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return PopupMenuButton<String>(
@@ -69,6 +128,8 @@ class DeckOptionsButton extends StatelessWidget {
             AppRoutes.deckEditor,
             arguments: {'deckId': deck.id},
           );
+        } else if (value == 'scheduler') {
+          _configureScheduler(context);
         } else if (value == 'delete') {
           _delete(context);
         }
@@ -81,6 +142,16 @@ class DeckOptionsButton extends StatelessWidget {
               Icon(Icons.edit_outlined, size: 18),
               SizedBox(width: 10),
               Text('Kelola kartu'),
+            ],
+          ),
+        ),
+        PopupMenuItem(
+          value: 'scheduler',
+          child: Row(
+            children: [
+              Icon(Icons.event_repeat, size: 18),
+              SizedBox(width: 10),
+              Text('Sistem ulangan'),
             ],
           ),
         ),

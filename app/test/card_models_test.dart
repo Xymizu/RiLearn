@@ -113,7 +113,7 @@ void main() {
     );
 
     final restored = BackupData.fromJson(backup.toJson());
-    expect(restored.schemaVersion, 2);
+    expect(restored.schemaVersion, 3);
     expect(restored.groups.single.deckIds, ['kotoba-n5']);
   });
 
