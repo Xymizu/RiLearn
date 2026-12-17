@@ -95,6 +95,81 @@ void main() {
     expect(reloaded.cardsForDeck(reloaded.customDecks.single), hasLength(2));
   });
 
+  test(
+    'importDeckFromCards memakai hasil parse tanpa membaca CSV ulang',
+    () async {
+      final file = File(
+        '${Directory.systemTemp.path}/jpnarabu-cards-import.json',
+      );
+      addTearDown(() async {
+        if (await file.exists()) await file.delete();
+      });
+      final store = StudyStore(storageFile: file);
+      final parsed = [
+        const StudyCard(
+          id: 'kotoba-n5-0001',
+          category: CardCategory.kotoba,
+          level: CardLevel.n5,
+          front: '猫',
+          reading: 'ねこ',
+          romaji: '',
+          meaning: 'kucing',
+          example: '',
+          order: 1,
+        ),
+        const StudyCard(
+          id: 'kotoba-n5-0002',
+          category: CardCategory.kotoba,
+          level: CardLevel.n5,
+          front: '犬',
+          reading: 'いぬ',
+          romaji: '',
+          meaning: 'anjing',
+          example: '',
+          order: 2,
+        ),
+      ];
+
+      final deck = await store.importDeckFromCards(
+        name: 'Kotoba Bab 2',
+        category: CardCategory.kanji,
+        level: CardLevel.n4,
+        cards: parsed,
+      );
+
+      final cards = store.cardsForDeck(deck);
+      expect(cards, hasLength(2));
+      expect(cards.first.id, '${deck.id}-0001');
+      expect(cards.last.id, '${deck.id}-0002');
+      expect(cards.first.deckId, deck.id);
+      expect(cards.first.category, CardCategory.kanji);
+      expect(cards.first.level, CardLevel.n4);
+      expect(cards.first.resolvedDeckId, deck.id);
+      expect(parsed.first.id, 'kotoba-n5-0001');
+
+      Object? emptyError;
+      try {
+        await store.importDeckFromCards(
+          name: 'Kotoba Kosong',
+          category: CardCategory.kotoba,
+          level: CardLevel.n5,
+          cards: const [],
+        );
+      } on Object catch (error) {
+        emptyError = error;
+      }
+      expect(emptyError, isA<FormatException>());
+      expect(
+        store.customDecks.any((item) => item.name == 'Kotoba Kosong'),
+        isFalse,
+      );
+
+      final reloaded = StudyStore(storageFile: file);
+      await reloaded.load();
+      expect(reloaded.cardsForDeck(reloaded.customDecks.single), hasLength(2));
+    },
+  );
+
   test('edit dan hapus kartu bawaan memakai override tanpa ubah CSV', () async {
     final file = File(
       '${Directory.systemTemp.path}/jpnarabu-override-test.json',

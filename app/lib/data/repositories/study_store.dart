@@ -346,6 +346,48 @@ class StudyStore extends ChangeNotifier {
     required String csvContent,
     required String sourceName,
   }) async {
+    final deck = _newImportDeck(name: name, category: category, level: level);
+    final parsed = const CsvCardLoader().parse(
+      content: csvContent,
+      category: category,
+      level: level,
+      sourceName: sourceName,
+      deckId: deck.id,
+      idPrefix: deck.id,
+    );
+    await _addImportedDeck(deck, parsed);
+    return deck;
+  }
+
+  Future<StudyDeck> importDeckFromCards({
+    required String name,
+    required CardCategory category,
+    required CardLevel level,
+    required List<StudyCard> cards,
+  }) async {
+    final deck = _newImportDeck(name: name, category: category, level: level);
+    if (cards.isEmpty) {
+      throw const FormatException('File CSV tidak berisi data.');
+    }
+    final parsed = [
+      for (var index = 0; index < cards.length; index++)
+        cards[index].copyWith(
+          id: '${deck.id}-${(index + 1).toString().padLeft(4, '0')}',
+          category: category,
+          level: level,
+          order: index + 1,
+          deckId: deck.id,
+        ),
+    ];
+    await _addImportedDeck(deck, parsed);
+    return deck;
+  }
+
+  StudyDeck _newImportDeck({
+    required String name,
+    required CardCategory category,
+    required CardLevel level,
+  }) {
     final trimmed = name.trim();
     if (trimmed.isEmpty) {
       throw const FormatException('Nama kategori tidak boleh kosong.');
@@ -357,28 +399,22 @@ class StudyStore extends ChangeNotifier {
     if (duplicate) {
       throw const FormatException('Nama kategori sudah digunakan.');
     }
-    final deck = StudyDeck(
+    return StudyDeck(
       id: _newId('custom'),
       name: trimmed,
       category: category,
       level: level,
       isBuiltIn: false,
     );
-    final parsed = const CsvCardLoader().parse(
-      content: csvContent,
-      category: category,
-      level: level,
-      sourceName: sourceName,
-      deckId: deck.id,
-      idPrefix: deck.id,
-    );
+  }
+
+  Future<void> _addImportedDeck(StudyDeck deck, List<StudyCard> parsed) async {
     customDecks.add(deck);
     customCards.addAll(parsed);
     cards.addAll(parsed);
     _invalidateCardCaches();
     await save();
     notifyListeners();
-    return deck;
   }
 
   Future<void> saveCard({
@@ -636,9 +672,8 @@ class StudyStore extends ChangeNotifier {
     notifyListeners();
   }
 
-  FsrsSchedulerService get _fsrs => FsrsSchedulerService(
-    desiredRetention: settings.fsrsDesiredRetention,
-  );
+  FsrsSchedulerService get _fsrs =>
+      FsrsSchedulerService(desiredRetention: settings.fsrsDesiredRetention);
 
   SchedulerMode schedulerModeFor(String deckId) =>
       settings.schedulerModeFor(deckId);
@@ -681,7 +716,10 @@ class StudyStore extends ChangeNotifier {
     ];
   }
 
-  ({int due, int newCards}) queueCountsForDeck(StudyDeck deck, {DateTime? now}) {
+  ({int due, int newCards}) queueCountsForDeck(
+    StudyDeck deck, {
+    DateTime? now,
+  }) {
     final current = now ?? DateTime.now();
     final service = _fsrs;
     var due = 0;

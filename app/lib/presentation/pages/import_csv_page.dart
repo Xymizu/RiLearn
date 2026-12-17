@@ -1,4 +1,5 @@
-import 'dart:convert';
+import 'dart:async';
+import 'dart:typed_data';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
@@ -7,7 +8,7 @@ import '../../core/theme/app_theme.dart';
 import '../../core/widgets/app_card.dart';
 import '../../core/widgets/primary_button.dart';
 import '../../data/repositories/study_store.dart';
-import '../../data/sources/csv_card_loader.dart';
+import '../../data/services/csv_import_service.dart';
 import '../../domain/models/card_models.dart';
 
 class ImportCsvPage extends StatefulWidget {
@@ -24,10 +25,12 @@ class _ImportCsvPageState extends State<ImportCsvPage> {
   CardCategory _category = CardCategory.kotoba;
   CardLevel _level = CardLevel.n5;
   String? _fileName;
-  String? _content;
-  List<StudyCard> _preview = [];
+  Uint8List? _bytes;
+  List<StudyCard> _parsedCards = const [];
   String? _error;
   bool _busy = false;
+  bool _parsing = false;
+  int _parseGeneration = 0;
 
   @override
   void dispose() {
@@ -36,90 +39,131 @@ class _ImportCsvPageState extends State<ImportCsvPage> {
   }
 
   Future<void> _pickFile() async {
+    if (_busy || _parsing) return;
     final result = await FilePicker.platform.pickFiles(
       type: FileType.custom,
       allowedExtensions: const ['csv'],
       withData: true,
     );
+    if (!mounted) return;
     if (result == null || result.files.isEmpty) return;
     final file = result.files.single;
     final bytes = file.bytes;
     if (bytes == null) {
-      _showError('File tidak bisa dibaca. Coba pilih file lain.');
+      _clearFileWithError('File tidak bisa dibaca. Coba pilih file lain.');
       return;
     }
     if (bytes.length > 5 * 1024 * 1024) {
-      _showError('Ukuran file melebihi 5 MB. Pecah file lalu impor ulang.');
+      _clearFileWithError(
+        'Ukuran file melebihi 5 MB. Pecah file lalu impor ulang.',
+      );
       return;
     }
-    try {
-      final content = utf8.decode(bytes);
-      setState(() {
-        _fileName = file.name;
-        _content = content;
-        _preview = [];
-        _error = null;
-      });
-      _previewCsv();
-    } on FormatException {
-      _showError('File harus berformat teks UTF-8.');
-    }
+    setState(() {
+      _fileName = file.name;
+      _bytes = bytes;
+      _parsedCards = const [];
+      _error = null;
+    });
+    await _parseCsv();
   }
 
-  void _showError(String message) {
+  void _clearFileWithError(String message) {
+    _parseGeneration++;
     setState(() {
+      _fileName = null;
+      _bytes = null;
+      _parsedCards = const [];
+      _parsing = false;
       _error = message;
-      _preview = [];
     });
   }
 
-  void _previewCsv() {
-    final content = _content;
-    if (content == null) {
-      _showError('Pilih file CSV terlebih dahulu.');
+  void _setError(String message, {bool clearCards = true}) {
+    setState(() {
+      _error = message;
+      if (clearCards) _parsedCards = const [];
+    });
+  }
+
+  Future<void> _parseCsv() async {
+    final bytes = _bytes;
+    if (bytes == null) {
+      _setError('Pilih file CSV terlebih dahulu.');
       return;
     }
-    if (content.trim().isEmpty) {
-      _showError('File CSV tidak berisi data.');
-      return;
-    }
+    final generation = ++_parseGeneration;
+    setState(() {
+      _parsing = true;
+      _error = null;
+      _parsedCards = const [];
+    });
     try {
-      final cards = const CsvCardLoader().parse(
-        content: content,
-        category: _category,
-        level: _level,
-        sourceName: _fileName ?? 'file.csv',
+      final result = await parseCsvInBackground(
+        CsvImportRequest(
+          bytes: bytes,
+          category: _category,
+          level: _level,
+          sourceName: _fileName ?? 'file.csv',
+        ),
       );
+      if (!mounted || generation != _parseGeneration) return;
       setState(() {
-        _preview = cards;
-        _error = null;
+        _parsing = false;
+        if (result.hasError) {
+          _parsedCards = const [];
+          _error = result.error;
+        } else {
+          _parsedCards = result.cards;
+          _error = null;
+        }
       });
-    } on FormatException catch (error) {
-      _showError(error.message);
+    } on Object {
+      if (!mounted || generation != _parseGeneration) return;
+      setState(() {
+        _parsing = false;
+        _parsedCards = const [];
+        _error = 'Gagal membaca CSV. Coba file lain.';
+      });
     }
+  }
+
+  Future<void> _changeCategory(CardCategory? value) async {
+    if (value == null || value == _category || _busy || _parsing) return;
+    setState(() => _category = value);
+    if (_bytes != null) await _parseCsv();
+  }
+
+  Future<void> _changeLevel(CardLevel? value) async {
+    if (value == null || value == _level || _busy || _parsing) return;
+    setState(() => _level = value);
+    if (_bytes != null) await _parseCsv();
   }
 
   Future<void> _import() async {
     final name = _name.text.trim();
-    final content = _content;
-    if (content == null) {
-      _showError('Pilih file CSV terlebih dahulu.');
+    if (_bytes == null) {
+      _setError('Pilih file CSV terlebih dahulu.', clearCards: false);
       return;
     }
     if (name.isEmpty) {
-      _showError('Nama kategori wajib diisi.');
+      _setError('Nama kategori wajib diisi.', clearCards: false);
       return;
     }
-    if (_preview.isEmpty) {
-      _previewCsv();
-      if (_preview.isEmpty) return;
+    if (_parsing) return;
+    if (_parsedCards.isEmpty) {
+      await _parseCsv();
+      if (!mounted || _parsing || _parsedCards.isEmpty) return;
     }
+    final cards = _parsedCards;
+    final category = _category;
+    final level = _level;
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
         title: const Text('Impor kategori?'),
         content: Text(
-          'Kategori "$name" akan dibuat dengan ${_preview.length} kartu.',
+          'Kategori "$name" akan dibuat dengan ${cards.length} kartu.',
         ),
         actions: [
           TextButton(
@@ -139,12 +183,11 @@ class _ImportCsvPageState extends State<ImportCsvPage> {
     final navigator = Navigator.of(context);
     setState(() => _busy = true);
     try {
-      final deck = await widget.store.importDeck(
+      final deck = await widget.store.importDeckFromCards(
         name: name,
-        category: _category,
-        level: _level,
-        csvContent: content,
-        sourceName: _fileName ?? 'file.csv',
+        category: category,
+        level: level,
+        cards: cards,
       );
       if (!mounted) return;
       navigator.pop();
@@ -152,7 +195,7 @@ class _ImportCsvPageState extends State<ImportCsvPage> {
         SnackBar(
           content: Text(
             'Kategori "${deck.name}" berhasil diimpor '
-            '(${_preview.length} kartu).',
+            '(${cards.length} kartu).',
           ),
         ),
       );
@@ -160,7 +203,7 @@ class _ImportCsvPageState extends State<ImportCsvPage> {
       if (!mounted) return;
       setState(() {
         _busy = false;
-        _error = error.message;
+        _error = error.message.toString();
       });
     } on Object {
       if (!mounted) return;
@@ -193,11 +236,33 @@ class _ImportCsvPageState extends State<ImportCsvPage> {
                     color: palette.textSecondary,
                   ),
                 ),
+                if (_parsing) ...[
+                  const SizedBox(height: 8),
+                  Row(
+                    children: [
+                      SizedBox(
+                        width: 16,
+                        height: 16,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: palette.primary,
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Text(
+                        'Membaca CSV…',
+                        style: textTheme.bodySmall?.copyWith(
+                          color: palette.textSecondary,
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
                 const SizedBox(height: 12),
                 SizedBox(
                   width: double.infinity,
                   child: OutlinedButton.icon(
-                    onPressed: _pickFile,
+                    onPressed: _busy || _parsing ? null : _pickFile,
                     icon: const Icon(Icons.upload_file),
                     label: const Text('Pilih file CSV'),
                   ),
@@ -233,11 +298,9 @@ class _ImportCsvPageState extends State<ImportCsvPage> {
                       child: Text('Kanji'),
                     ),
                   ],
-                  onChanged: (value) {
-                    if (value == null) return;
-                    setState(() => _category = value);
-                    if (_content != null) _previewCsv();
-                  },
+                  onChanged: _busy || _parsing
+                      ? null
+                      : (value) => unawaited(_changeCategory(value)),
                 ),
                 const SizedBox(height: 12),
                 DropdownButtonFormField<CardLevel>(
@@ -248,11 +311,9 @@ class _ImportCsvPageState extends State<ImportCsvPage> {
                     DropdownMenuItem(value: CardLevel.n4, child: Text('N4')),
                     DropdownMenuItem(value: CardLevel.n3, child: Text('N3')),
                   ],
-                  onChanged: (value) {
-                    if (value == null) return;
-                    setState(() => _level = value);
-                    if (_content != null) _previewCsv();
-                  },
+                  onChanged: _busy || _parsing
+                      ? null
+                      : (value) => unawaited(_changeLevel(value)),
                 ),
               ],
             ),
@@ -279,7 +340,7 @@ class _ImportCsvPageState extends State<ImportCsvPage> {
               ),
             ),
           ],
-          if (_preview.isNotEmpty) ...[
+          if (_parsedCards.isNotEmpty) ...[
             const SizedBox(height: 12),
             AppCard(
               padding: const EdgeInsets.all(16),
@@ -287,11 +348,11 @@ class _ImportCsvPageState extends State<ImportCsvPage> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    '${_preview.length} kartu terdeteksi',
+                    '${_parsedCards.length} kartu terdeteksi',
                     style: textTheme.titleMedium,
                   ),
                   const SizedBox(height: 8),
-                  for (final card in _preview.take(5))
+                  for (final card in _parsedCards.take(5))
                     Padding(
                       padding: const EdgeInsets.only(bottom: 6),
                       child: Text(
@@ -305,9 +366,9 @@ class _ImportCsvPageState extends State<ImportCsvPage> {
                         ),
                       ),
                     ),
-                  if (_preview.length > 5)
+                  if (_parsedCards.length > 5)
                     Text(
-                      'dan ${_preview.length - 5} kartu lainnya…',
+                      'dan ${_parsedCards.length - 5} kartu lainnya…',
                       style: textTheme.bodySmall?.copyWith(
                         color: palette.textMuted,
                       ),
@@ -318,8 +379,8 @@ class _ImportCsvPageState extends State<ImportCsvPage> {
           ],
           const SizedBox(height: 16),
           PrimaryButton(
-            onPressed: _busy ? null : _import,
-            label: _busy ? 'Mengimpor…' : 'Impor',
+            onPressed: _busy || _parsing ? null : _import,
+            label: _busy ? 'Mengimpor…' : (_parsing ? 'Membaca CSV…' : 'Impor'),
           ),
           const SizedBox(height: 16),
           Text(
