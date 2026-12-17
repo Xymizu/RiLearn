@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import 'core/navigation/app_router.dart';
@@ -5,6 +7,7 @@ import 'core/theme/app_theme.dart';
 import 'core/theme/theme_controller.dart';
 import 'data/repositories/onboarding_repository.dart';
 import 'data/repositories/study_store.dart';
+import 'data/services/blocker_bridge.dart';
 import 'domain/models/card_models.dart' as models;
 
 void main() {
@@ -21,6 +24,8 @@ class BootstrapApp extends StatefulWidget {
 
 class _BootstrapAppState extends State<BootstrapApp> {
   StudyStore? _store;
+  final MethodChannelBlockerBridge _blockerBridge =
+      MethodChannelBlockerBridge();
 
   @override
   void initState() {
@@ -31,6 +36,14 @@ class _BootstrapAppState extends State<BootstrapApp> {
   Future<void> _bootstrap() async {
     final store = StudyStore();
     await store.load();
+    try {
+      final deltas = await _blockerBridge.takePendingDeltas();
+      if (deltas.isNotEmpty) {
+        await store.applyGateDeltas(deltas);
+      }
+    } catch (_) {
+      // Gerbang hanya tersedia di Android; abaikan bila channel tidak ada.
+    }
     if (!mounted) return;
     setState(() => _store = store);
   }
@@ -38,7 +51,9 @@ class _BootstrapAppState extends State<BootstrapApp> {
   @override
   Widget build(BuildContext context) {
     final store = _store;
-    if (store != null) return MyApp(store: store);
+    if (store != null) {
+      return MyApp(store: store, blockerBridge: _blockerBridge);
+    }
     return const MaterialApp(
       debugShowCheckedModeBanner: false,
       title: 'RiLearn',
@@ -51,19 +66,27 @@ class _BootstrapAppState extends State<BootstrapApp> {
 }
 
 class MyApp extends StatefulWidget {
-  const MyApp({super.key, this.onboardingRepository, this.store});
+  const MyApp({
+    super.key,
+    this.onboardingRepository,
+    this.store,
+    this.blockerBridge,
+  });
 
   final OnboardingRepository? onboardingRepository;
   final StudyStore? store;
+  final BlockerBridge? blockerBridge;
 
   @override
   State<MyApp> createState() => _MyAppState();
 }
 
-class _MyAppState extends State<MyApp> {
+class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
   late final OnboardingRepository _onboardingRepository =
       widget.onboardingRepository ?? InMemoryOnboardingRepository();
   late final StudyStore _store = widget.store ?? StudyStore();
+  late final BlockerBridge _blockerBridge =
+      widget.blockerBridge ?? MethodChannelBlockerBridge();
   late final ThemeController _themeController = ThemeController(
     mode: _store.settings.theme == models.AppTheme.dark
         ? ThemeMode.dark
@@ -71,7 +94,33 @@ class _MyAppState extends State<MyApp> {
   );
 
   @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.paused) {
+      unawaited(_store.flushSave());
+    } else if (state == AppLifecycleState.resumed) {
+      unawaited(_applyPendingDeltas());
+    }
+  }
+
+  Future<void> _applyPendingDeltas() async {
+    try {
+      final deltas = await _blockerBridge.takePendingDeltas();
+      if (deltas.isEmpty) return;
+      await _store.applyGateDeltas(deltas);
+    } catch (_) {
+      // Abaikan bila fitur gerbang tidak tersedia di platform ini.
+    }
+  }
+
+  @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _themeController.dispose();
     super.dispose();
   }

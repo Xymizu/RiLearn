@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="accessibility_desc">RiLearn memakai layanan aksesibilitas untuk menampilkan gerbang hafalan saat aplikasi yang dijaga dibuka. Layanan ini hanya membaca nama paket aplikasi yang sedang tampil.</string>
+</resources>

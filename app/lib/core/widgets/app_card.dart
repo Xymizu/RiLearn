@@ -25,24 +25,9 @@ class AppCard extends StatelessWidget {
     return Container(
       padding: padding,
       decoration: BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: raised
-              ? [palette.raisedStart, palette.raisedEnd]
-              : [
-                  Color.alphaBlend(
-                    Colors.black.withValues(
-                      alpha: palette.isDark ? 0.18 : 0.03,
-                    ),
-                    palette.surface2,
-                  ),
-                  palette.surface2,
-                ],
-        ),
+        color: raised ? palette.surface1 : palette.surface2,
         borderRadius: BorderRadius.circular(radius),
         border: Border.all(color: palette.borderSubtle),
-        boxShadow: raised ? palette.raisedShadow : null,
       ),
       child: child,
     );

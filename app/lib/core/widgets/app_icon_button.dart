@@ -27,7 +27,6 @@ class AppIconButton extends StatelessWidget {
           color: filled ? palette.primary : palette.surface3,
           shape: BoxShape.circle,
           border: Border.all(color: palette.borderSubtle),
-          boxShadow: filled ? palette.primaryGlow : palette.raisedShadow,
         ),
         child: IconButton(
           onPressed: onPressed,

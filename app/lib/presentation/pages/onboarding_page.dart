@@ -54,47 +54,24 @@ class _OnboardingPageState extends State<OnboardingPage> {
   }
 
   Widget _buildWelcome(BuildContext context) {
-    final palette = AppPalette.of(context);
     return Padding(
       padding: const EdgeInsets.all(24),
       child: Center(
-        child: Stack(
-          clipBehavior: Clip.none,
-          alignment: Alignment.center,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
           children: [
-            Container(
-              width: 240,
-              height: 240,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                boxShadow: [
-                  BoxShadow(
-                    color: palette.primary.withValues(
-                      alpha: palette.isDark ? 0.28 : 0.12,
-                    ),
-                    blurRadius: 120,
-                    spreadRadius: 30,
-                  ),
-                ],
+            ClipRRect(
+              borderRadius: BorderRadius.circular(30),
+              child: Image.asset(
+                'assets/logo/rilearn_logo.png',
+                width: 144,
+                height: 144,
+                filterQuality: FilterQuality.high,
+                semanticLabel: 'Logo RiLearn',
               ),
             ),
-            Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(30),
-                  child: Image.asset(
-                    'assets/logo/rilearn_logo.png',
-                    width: 144,
-                    height: 144,
-                    filterQuality: FilterQuality.high,
-                    semanticLabel: 'Logo RiLearn',
-                  ),
-                ),
-                const SizedBox(height: 36),
-                PrimaryButton(onPressed: _next, label: 'Get Started'),
-              ],
-            ),
+            const SizedBox(height: 36),
+            PrimaryButton(onPressed: _next, label: 'Get Started'),
           ],
         ),
       ),

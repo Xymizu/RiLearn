@@ -2,9 +2,11 @@ import 'package:flutter/material.dart';
 
 import '../../data/repositories/onboarding_repository.dart';
 import '../../data/repositories/study_store.dart';
+import '../../data/services/blocker_bridge.dart';
 import '../../domain/models/card_models.dart';
 import '../theme/theme_controller.dart';
 import '../../presentation/pages/backup_restore_page.dart';
+import '../../presentation/pages/blocker_settings_page.dart';
 import '../../presentation/pages/card_editor_page.dart';
 import '../../presentation/pages/dashboard_page.dart';
 import '../../presentation/pages/deck_editor_page.dart';
@@ -33,6 +35,7 @@ abstract final class AppRoutes {
   static const groupEditor = '/group-editor';
   static const groupDetail = '/group-detail';
   static const deckPicker = '/deck-picker';
+  static const blocker = '/blocker';
 }
 
 abstract final class AppRouter {
@@ -88,6 +91,10 @@ abstract final class AppRouter {
       AppRoutes.deckPicker => (_) => DeckPickerPage(
         store: store,
         groupId: (settings.arguments as Map?)?['groupId'] as String?,
+      ),
+      AppRoutes.blocker => (_) => BlockerSettingsPage(
+        store: store,
+        bridge: MethodChannelBlockerBridge(),
       ),
       _ => (_) => const PlaceholderPage(
         title: 'Halaman tidak ditemukan',

@@ -7,14 +7,18 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:path_provider/path_provider.dart';
 
+import '../../domain/models/blocker_models.dart';
 import '../../domain/models/card_models.dart';
 import '../services/fsrs_scheduler_service.dart';
 import '../sources/csv_card_loader.dart';
 
+typedef GateDeltaSink = void Function(GateProgressDelta delta);
+
 class StudyStore extends ChangeNotifier {
-  StudyStore({this.storageFile});
+  StudyStore({this.storageFile, this.gateDeltaSink});
 
   final File? storageFile;
+  GateDeltaSink? gateDeltaSink;
   List<StudyCard> cards = [];
   final Map<String, CardProgress> progress = {};
   UserSettings settings = UserSettings();
@@ -610,9 +614,25 @@ class StudyStore extends ChangeNotifier {
 
   void recordCard(StudyCard card) {
     final item = progressFor(card.id);
+    final reviewedAt = DateTime.now();
     item.timesSeen++;
-    item.lastSeen = DateTime.now();
-    _recordActivity(cards: 1);
+    item.lastSeen = reviewedAt;
+    final sink = gateDeltaSink;
+    if (sink != null) {
+      sink(
+        GateProgressDelta(
+          id: _newId('delta'),
+          cardId: card.id,
+          deckId: card.resolvedDeckId,
+          mode: SchedulerMode.manual,
+          memorized: item.memorized,
+          difficult: item.difficult,
+          reviewedAt: reviewedAt,
+        ),
+      );
+    } else {
+      _recordActivity(cards: 1);
+    }
     notifyListeners();
   }
 
@@ -685,16 +705,76 @@ class StudyStore extends ChangeNotifier {
     return (due: due, newCards: min(newCards, remainingNew));
   }
 
-  Future<void> reviewCard(StudyCard card, ReviewRating rating) async {
+  Future<void> reviewCard(
+    StudyCard card,
+    ReviewRating rating, {
+    DateTime? now,
+  }) async {
+    final reviewedAt = now ?? DateTime.now();
     final item = progressFor(card.id);
-    _fsrs.review(item, rating);
+    _fsrs.review(item, rating, now: reviewedAt);
     item.timesSeen++;
-    item.lastSeen = DateTime.now();
+    item.lastSeen = reviewedAt;
     item.memorized = _fsrs.isGraduated(item);
     item.difficult = rating == ReviewRating.again;
-    _recordActivity(cards: 1);
+    final sink = gateDeltaSink;
+    if (sink != null) {
+      sink(
+        GateProgressDelta(
+          id: _newId('delta'),
+          cardId: card.id,
+          deckId: card.resolvedDeckId,
+          mode: SchedulerMode.fsrs,
+          rating: rating.name,
+          reviewedAt: reviewedAt,
+        ),
+      );
+    } else {
+      _recordActivity(cards: 1);
+      await save();
+    }
+    notifyListeners();
+  }
+
+  Future<void> applyGateDeltas(List<GateProgressDelta> deltas) async {
+    if (deltas.isEmpty) return;
+    var changed = false;
+    for (final delta in deltas) {
+      final card = cardById(delta.cardId);
+      if (card == null) continue;
+      final item = progressFor(card.id);
+      if (delta.mode == SchedulerMode.fsrs) {
+        final rating = _ratingByName(delta.rating);
+        if (rating == null) continue;
+        _fsrs.review(item, rating, now: delta.reviewedAt);
+        item.timesSeen++;
+        item.lastSeen = delta.reviewedAt.toLocal();
+        item.memorized = _fsrs.isGraduated(item);
+        item.difficult = rating == ReviewRating.again;
+      } else {
+        item.timesSeen++;
+        item.lastSeen = delta.reviewedAt.toLocal();
+        if (delta.memorized != null) {
+          item.memorized = delta.memorized!;
+          if (item.memorized) item.difficult = false;
+        }
+        if (delta.difficult != null) {
+          item.difficult = delta.difficult!;
+        }
+      }
+      _recordActivity(cards: 1, at: delta.reviewedAt);
+      changed = true;
+    }
+    if (!changed) return;
     await save();
     notifyListeners();
+  }
+
+  ReviewRating? _ratingByName(String? name) {
+    for (final rating in ReviewRating.values) {
+      if (rating.name == name) return rating;
+    }
+    return null;
   }
 
   DateTime previewDueFor(StudyCard card, ReviewRating rating) {
@@ -702,8 +782,8 @@ class StudyStore extends ChangeNotifier {
     return _fsrs.previewDue(item, rating);
   }
 
-  void _recordActivity({int cards = 0}) {
-    final today = DateTime.now();
+  void _recordActivity({int cards = 0, DateTime? at}) {
+    final today = at ?? DateTime.now();
     final key = DateTime(today.year, today.month, today.day);
     final log = history.firstWhere(
       (item) => _isSameDay(item.date, key),

@@ -9,8 +9,6 @@ class AppPalette {
     required this.surface1,
     required this.surface2,
     required this.surface3,
-    required this.raisedStart,
-    required this.raisedEnd,
     required this.primary,
     required this.primaryHover,
     required this.primaryPressed,
@@ -29,8 +27,6 @@ class AppPalette {
   final Color surface1;
   final Color surface2;
   final Color surface3;
-  final Color raisedStart;
-  final Color raisedEnd;
   final Color primary;
   final Color primaryHover;
   final Color primaryPressed;
@@ -45,51 +41,12 @@ class AppPalette {
 
   bool get isDark => dark;
 
-  List<BoxShadow> get raisedShadow => isDark
-      ? const [
-          BoxShadow(
-            color: Color(0x66000000),
-            blurRadius: 36,
-            offset: Offset(0, 18),
-          ),
-          BoxShadow(
-            color: Color(0x0DFFFFFF),
-            blurRadius: 1,
-            offset: Offset(0, -1),
-          ),
-        ]
-      : const [
-          BoxShadow(
-            color: Color(0x14000000),
-            blurRadius: 24,
-            offset: Offset(0, 10),
-          ),
-        ];
-
-  List<BoxShadow> get primaryGlow => isDark
-      ? [
-          BoxShadow(
-            color: primary.withValues(alpha: 0.38),
-            blurRadius: 26,
-            offset: const Offset(0, 10),
-          ),
-        ]
-      : [
-          BoxShadow(
-            color: primary.withValues(alpha: 0.22),
-            blurRadius: 18,
-            offset: const Offset(0, 8),
-          ),
-        ];
-
   static const darkPalette = AppPalette(
     dark: true,
     canvas: Color(0xFF1B1D21),
     surface1: Color(0xFF2A2D34),
     surface2: Color(0xFF23262B),
     surface3: Color(0xFF32363D),
-    raisedStart: Color(0xFF2E3138),
-    raisedEnd: Color(0xFF26292F),
     primary: Color(0xFF0A6CFF),
     primaryHover: Color(0xFF2D82FF),
     primaryPressed: Color(0xFF0857CF),
@@ -109,8 +66,6 @@ class AppPalette {
     surface1: Color(0xFFFFFFFF),
     surface2: Color(0xFFE9EDF2),
     surface3: Color(0xFFDDE3EA),
-    raisedStart: Color(0xFFFFFFFF),
-    raisedEnd: Color(0xFFF7F9FC),
     primary: Color(0xFF0A6CFF),
     primaryHover: Color(0xFF2D82FF),
     primaryPressed: Color(0xFF0857CF),
@@ -131,7 +86,7 @@ class AppPalette {
 }
 
 abstract final class AppRadius {
-  static const card = 28.0;
+  static const card = 20.0;
   static const field = 20.0;
   static const row = 16.0;
   static const pill = 999.0;

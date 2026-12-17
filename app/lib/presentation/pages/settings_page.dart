@@ -287,6 +287,20 @@ class _SettingsPageState extends State<SettingsPage> {
           ),
           const SizedBox(height: 12),
           AppCard(
+            padding: EdgeInsets.zero,
+            child: ListTile(
+              leading: const Icon(Icons.lock_clock_outlined),
+              title: const Text('Gerbang Hafalan'),
+              subtitle: const Text(
+                'Kunci aplikasi sampai selesai hafalan (Android)',
+              ),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () =>
+                  Navigator.pushNamed(context, AppRoutes.blocker),
+            ),
+          ),
+          const SizedBox(height: 12),
+          AppCard(
             padding: const EdgeInsets.all(16),
             child: Column(
               children: [

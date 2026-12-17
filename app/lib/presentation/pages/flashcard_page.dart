@@ -26,22 +26,13 @@ class FlashcardPage extends StatefulWidget {
   State<FlashcardPage> createState() => _FlashcardPageState();
 }
 
-class _FlashcardPageState extends State<FlashcardPage>
-    with SingleTickerProviderStateMixin {
+class _FlashcardPageState extends State<FlashcardPage> {
   CardFilter filter = CardFilter.all;
   bool random = true;
   bool _isBack = false;
   int index = 0;
   late List<StudyCard> cards;
   final Random _random = Random();
-  late final AnimationController _flipController = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: 350),
-  );
-  late final CurvedAnimation _flipAnimation = CurvedAnimation(
-    parent: _flipController,
-    curve: Curves.easeInOutCubic,
-  );
 
   StudyDeck get deck {
     if (widget.deckId != null) {
@@ -69,25 +60,12 @@ class _FlashcardPageState extends State<FlashcardPage>
     _refresh();
   }
 
-  @override
-  void dispose() {
-    _flipAnimation.dispose();
-    _flipController.dispose();
-    super.dispose();
-  }
-
   void _toggleFlip() {
     setState(() => _isBack = !_isBack);
-    if (_isBack) {
-      _flipController.forward();
-    } else {
-      _flipController.reverse();
-    }
   }
 
   void _resetFlip() {
     _isBack = false;
-    _flipController.value = 0;
   }
 
   bool _matchesFilter(StudyCard card) {
@@ -355,28 +333,14 @@ class _FlashcardPageState extends State<FlashcardPage>
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 28),
             child: AnimatedSize(
-              duration: const Duration(milliseconds: 300),
+              duration: const Duration(milliseconds: 180),
               curve: Curves.easeOutCubic,
               alignment: Alignment.center,
-              child: AnimatedBuilder(
-                animation: _flipAnimation,
-                builder: (context, child) {
-                  final showBack = _flipAnimation.value >= 0.5;
-                  final angle = _flipAnimation.value * pi;
-                  return Transform(
-                    alignment: Alignment.center,
-                    transform: Matrix4.identity()
-                      ..setEntry(3, 2, 0.0015)
-                      ..rotateY(angle),
-                    child: showBack
-                        ? Transform(
-                            alignment: Alignment.center,
-                            transform: Matrix4.identity()..rotateY(pi),
-                            child: back,
-                          )
-                        : front,
-                  );
-                },
+              child: AnimatedSwitcher(
+                duration: const Duration(milliseconds: 120),
+                switchInCurve: Curves.easeOut,
+                switchOutCurve: Curves.easeIn,
+                child: _isBack ? back : front,
               ),
             ),
           ),
@@ -622,41 +586,27 @@ class _FlashcardPageState extends State<FlashcardPage>
                 ),
                 const SizedBox(width: 8),
                 Expanded(
-                  child: Container(
-                    decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(AppRadius.pill),
-                      gradient: LinearGradient(
-                        begin: Alignment.topLeft,
-                        end: Alignment.bottomRight,
-                        colors: [palette.primaryHover, palette.primary],
-                      ),
-                      boxShadow: palette.primaryGlow,
+                  child: FilledButton(
+                    style: FilledButton.styleFrom(
+                      minimumSize: const Size.fromHeight(48),
+                      padding: const EdgeInsets.symmetric(horizontal: 8),
                     ),
-                    child: FilledButton(
-                      style: FilledButton.styleFrom(
-                        minimumSize: const Size.fromHeight(48),
-                        padding: const EdgeInsets.symmetric(horizontal: 8),
-                        backgroundColor: Colors.transparent,
-                        disabledBackgroundColor: Colors.transparent,
-                        shadowColor: Colors.transparent,
-                      ),
-                      onPressed: () => _mark(memorized: !memorized),
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          Icon(
-                            memorized ? Icons.undo : Icons.check_circle_outline,
-                            size: 20,
+                    onPressed: () => _mark(memorized: !memorized),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Icon(
+                          memorized ? Icons.undo : Icons.check_circle_outline,
+                          size: 20,
+                        ),
+                        const SizedBox(width: 8),
+                        Flexible(
+                          child: Text(
+                            memorized ? 'Batalkan hafal' : 'Sudah hafal',
+                            overflow: TextOverflow.ellipsis,
                           ),
-                          const SizedBox(width: 8),
-                          Flexible(
-                            child: Text(
-                              memorized ? 'Batalkan hafal' : 'Sudah hafal',
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                          ),
-                        ],
-                      ),
+                        ),
+                      ],
                     ),
                   ),
                 ),

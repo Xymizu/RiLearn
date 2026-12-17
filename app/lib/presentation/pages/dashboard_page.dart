@@ -79,17 +79,12 @@ class DashboardPage extends StatelessWidget {
                         ],
                       ),
                       const SizedBox(height: 16),
-                      TweenAnimationBuilder<double>(
-                        tween: Tween(begin: 0, end: percent / 100),
-                        duration: const Duration(milliseconds: 600),
-                        curve: Curves.easeOutCubic,
-                        builder: (context, value, child) => ClipRRect(
-                          borderRadius: BorderRadius.circular(AppRadius.pill),
-                          child: LinearProgressIndicator(
-                            value: value,
-                            minHeight: 8,
-                            backgroundColor: palette.surface2,
-                          ),
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(AppRadius.pill),
+                        child: LinearProgressIndicator(
+                          value: percent / 100,
+                          minHeight: 8,
+                          backgroundColor: palette.surface2,
                         ),
                       ),
                       const SizedBox(height: 10),
@@ -280,20 +275,12 @@ class _DeckTile extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(height: 8),
-                TweenAnimationBuilder<double>(
-                  tween: Tween(
-                    begin: 0,
-                    end: cards.isEmpty ? 0 : done / cards.length,
-                  ),
-                  duration: const Duration(milliseconds: 600),
-                  curve: Curves.easeOutCubic,
-                  builder: (context, value, child) => ClipRRect(
-                    borderRadius: BorderRadius.circular(AppRadius.pill),
-                    child: LinearProgressIndicator(
-                      value: value,
-                      minHeight: 5,
-                      backgroundColor: palette.surface2,
-                    ),
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(AppRadius.pill),
+                  child: LinearProgressIndicator(
+                    value: cards.isEmpty ? 0 : done / cards.length,
+                    minHeight: 5,
+                    backgroundColor: palette.surface2,
                   ),
                 ),
               ],
