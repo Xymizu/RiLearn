@@ -18,12 +18,14 @@ class GatePage extends StatefulWidget {
     required this.config,
     required this.bridge,
     this.clock,
+    this.onReady,
     super.key,
   });
 
   final GateLaunchConfig config;
   final GateBridge bridge;
   final DateTime Function()? clock;
+  final VoidCallback? onReady;
 
   @override
   State<GatePage> createState() => _GatePageState();
@@ -40,6 +42,8 @@ class _GatePageState extends State<GatePage> {
   bool _isBack = false;
   int _reviewed = 0;
   bool _finished = false;
+  bool _passing = false;
+  String? _passError;
   Timer? _ticker;
   late final DateTime _startedAt;
   Duration _elapsed = Duration.zero;
@@ -64,10 +68,21 @@ class _GatePageState extends State<GatePage> {
     _deck = _store.deckById(widget.config.deckId);
     _buildQueue();
     _store.gateDeltaSink = (delta) {
-      unawaited(widget.bridge.recordDelta(delta));
+      unawaited(_recordDelta(delta));
     };
     if (_targetType == GateTargetType.minutes) {
       _ticker = Timer.periodic(const Duration(seconds: 1), (_) => _tick());
+    }
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) widget.onReady?.call();
+    });
+  }
+
+  Future<void> _recordDelta(GateProgressDelta delta) async {
+    try {
+      await widget.bridge.recordDelta(delta);
+    } catch (_) {
+      // Progres tetap tersimpan di store lokal; delta bisa dicatat berikutnya.
     }
   }
 
@@ -156,9 +171,32 @@ class _GatePageState extends State<GatePage> {
   Future<void> _pass() async {
     if (_finished) return;
     _finished = true;
+    _passing = true;
+    _passError = null;
     _ticker?.cancel();
     if (mounted) setState(() {});
-    await widget.bridge.passGate();
+    await _submitPass();
+  }
+
+  Future<void> _submitPass() async {
+    try {
+      await widget.bridge.passGate();
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _passing = false;
+        _passError = 'Gagal membuka aplikasi. Periksa izin lalu coba lagi.';
+      });
+    }
+  }
+
+  Future<void> _retryPass() async {
+    if (_passing) return;
+    setState(() {
+      _passing = true;
+      _passError = null;
+    });
+    await _submitPass();
   }
 
   Future<void> _confirmGiveUp() async {
@@ -181,7 +219,14 @@ class _GatePageState extends State<GatePage> {
       ),
     );
     if (confirmed != true) return;
-    await widget.bridge.giveUp();
+    try {
+      await widget.bridge.giveUp();
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Gagal menutup gerbang. Coba lagi.')),
+      );
+    }
   }
 
   @override
@@ -214,10 +259,42 @@ class _GatePageState extends State<GatePage> {
 
   Widget _buildBody(AppPalette palette) {
     if (_finished) {
-      return const Center(
+      return Center(
         child: Padding(
-          padding: EdgeInsets.all(24),
-          child: Text('Hafalan selesai. Membuka aplikasi...'),
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(
+                _passError == null
+                    ? Icons.check_circle_outline
+                    : Icons.error_outline,
+                size: 40,
+                color: _passError == null ? palette.success : palette.danger,
+              ),
+              const SizedBox(height: 12),
+              Text(
+                'Hafalan selesai. Membuka aplikasi...',
+                textAlign: TextAlign.center,
+                style: Theme.of(context).textTheme.bodyMedium,
+              ),
+              if (_passError != null) ...[
+                const SizedBox(height: 8),
+                Text(
+                  _passError!,
+                  textAlign: TextAlign.center,
+                  style: Theme.of(
+                    context,
+                  ).textTheme.bodySmall?.copyWith(color: palette.danger),
+                ),
+                const SizedBox(height: 16),
+                FilledButton(
+                  onPressed: _passing ? null : _retryPass,
+                  child: const Text('Coba lagi'),
+                ),
+              ],
+            ],
+          ),
         ),
       );
     }

@@ -77,8 +77,13 @@ class BlockerAccessibilityService : AccessibilityService() {
                     overlayController?.hide(clearTarget = true)
                     goHome()
                 },
+                onTimeout = { pkg ->
+                    Log.w(TAG, "overlay timeout, beralih ke GateActivity untuk $pkg")
+                    startGate(pkg)
+                },
             )
         }
+        overlayController?.warmUp()
         registerScreenReceiver()
         started = true
         handler.removeCallbacks(pollRunnable)
@@ -274,6 +279,6 @@ class BlockerAccessibilityService : AccessibilityService() {
 
     companion object {
         private const val TAG = "RiLearnBlocker"
-        private const val POLL_INTERVAL_MS = 800L
+        private const val POLL_INTERVAL_MS = 500L
     }
 }

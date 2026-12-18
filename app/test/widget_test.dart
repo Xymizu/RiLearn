@@ -1,11 +1,15 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
+import 'package:jpnarabu_app/core/theme/app_theme.dart' as app_theme;
 import 'package:jpnarabu_app/data/repositories/onboarding_repository.dart';
 import 'package:jpnarabu_app/data/repositories/study_store.dart';
 import 'package:jpnarabu_app/domain/models/card_models.dart';
 import 'package:jpnarabu_app/main.dart';
+import 'package:jpnarabu_app/presentation/pages/blocker_settings_page.dart';
 import 'package:jpnarabu_app/presentation/pages/dashboard_page.dart';
+import 'package:jpnarabu_app/presentation/pages/onboarding_page.dart';
 
 void main() {
   testWidgets(
@@ -15,6 +19,17 @@ void main() {
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.reset);
 
+      const blockerChannel = MethodChannel('rilearn/blocker');
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(
+        blockerChannel,
+        (call) async => null,
+      );
+      addTearDown(
+        () => messenger.setMockMethodCallHandler(blockerChannel, null),
+      );
+
       await tester.pumpWidget(const MyApp());
 
       expect(
@@ -23,29 +38,127 @@ void main() {
         ),
         findsOneWidget,
       );
-      expect(find.text('RiLearn'), findsNothing);
+      expect(find.text('RiLearn'), findsOneWidget);
+      expect(find.textContaining('Belajar bahasa Jepang'), findsOneWidget);
+      expect(find.byTooltip('Kembali'), findsNothing);
 
-      await tester.tap(find.text('Get Started'));
+      await tester.tap(find.text('Lanjut'));
       await tester.pumpAndSettle();
 
       expect(find.text('Siapa nama panggilanmu?'), findsOneWidget);
-      expect(find.text('Cara belajar'), findsNothing);
-      expect(find.byTooltip('Kembali'), findsNothing);
+      expect(find.byTooltip('Kembali'), findsOneWidget);
 
-      await tester.tap(find.text('Mulai'));
+      await tester.tap(find.text('Lanjut'));
       await tester.pump();
       expect(find.text('Siapa nama panggilanmu?'), findsOneWidget);
 
       await tester.enterText(find.byType(TextField), 'Fahri');
       await tester.pump();
 
-      await tester.tap(find.text('Mulai'));
+      await tester.tap(find.text('Lanjut'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Gerbang Hafalan (opsional)'), findsOneWidget);
+      expect(find.text('Mulai belajar'), findsOneWidget);
+      expect(find.text('Atur Gerbang (opsional)'), findsOneWidget);
+
+      await tester.tap(find.text('Atur Gerbang (opsional)'));
+      await tester.pumpAndSettle();
+      expect(find.byType(BlockerSettingsPage), findsOneWidget);
+
+      await tester.tap(find.byType(BackButton));
+      await tester.pumpAndSettle();
+      expect(find.text('Mulai belajar'), findsOneWidget);
+
+      await tester.tap(find.text('Mulai belajar'));
       await tester.pumpAndSettle();
       expect(find.byType(DashboardPage), findsOneWidget);
       expect(find.text('Halo, Fahri'), findsOneWidget);
       expect(find.text('Lupa method belajar? Klik disini'), findsNothing);
     },
   );
+
+  testWidgets('onboarding bisa kembali ke langkah sebelumnya', (
+    WidgetTester tester,
+  ) async {
+    tester.view.physicalSize = const Size(800, 1600);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+
+    await tester.pumpWidget(const MyApp());
+    await tester.tap(find.text('Lanjut'));
+    await tester.pumpAndSettle();
+    expect(find.text('Siapa nama panggilanmu?'), findsOneWidget);
+
+    await tester.tap(find.byTooltip('Kembali'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('RiLearn'), findsOneWidget);
+    expect(find.text('Lanjut'), findsOneWidget);
+    expect(find.byTooltip('Kembali'), findsNothing);
+  });
+
+  testWidgets('onboarding bisa melewati gerbang dan tidak tampil lagi', (
+    WidgetTester tester,
+  ) async {
+    tester.view.physicalSize = const Size(800, 1600);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+
+    final store = StudyStore();
+    await tester.pumpWidget(MyApp(store: store));
+    await tester.tap(find.text('Lanjut'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), 'Fahri');
+    await tester.pump();
+    await tester.tap(find.text('Lanjut'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Gerbang Hafalan (opsional)'), findsOneWidget);
+    await tester.tap(find.text('Mulai belajar'));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(DashboardPage), findsOneWidget);
+    expect(find.text('Halo, Fahri'), findsOneWidget);
+    expect(store.settings.nickname, 'Fahri');
+
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpWidget(
+      MyApp(key: const ValueKey('restart'), store: store),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.byType(OnboardingPage), findsNothing);
+    expect(find.byType(DashboardPage), findsOneWidget);
+  });
+
+  testWidgets('onboarding tampil rapi di tema terang dan gelap', (
+    WidgetTester tester,
+  ) async {
+    tester.view.physicalSize = const Size(800, 1600);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+
+    final store = StudyStore();
+    for (final theme in [
+      app_theme.AppTheme.light(),
+      app_theme.AppTheme.dark(),
+    ]) {
+      await tester.pumpWidget(
+        ChangeNotifierProvider<StudyStore>.value(
+          value: store,
+          child: MaterialApp(
+            theme: theme,
+            home: OnboardingPage(onCompleted: (_) {}),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('RiLearn'), findsOneWidget);
+      expect(find.text('Lanjut'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    }
+  });
 
   testWidgets('tema dapat diubah tanpa restart aplikasi', (
     WidgetTester tester,

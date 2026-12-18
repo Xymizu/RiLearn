@@ -8,6 +8,7 @@ class GateChannelHandler(
     private val packageProvider: () -> String,
     private val onPassed: (String) -> Unit,
     private val onGiveUp: () -> Unit,
+    private val onShown: () -> Unit = {},
 ) {
     private var channel: MethodChannel? = null
 
@@ -22,6 +23,12 @@ class GateChannelHandler(
                         val config = if (pkg.isEmpty()) null else BlockerStore.gateConfigMap(pkg)
                         Log.d(TAG, "getConfig target=$pkg ada=${config != null}")
                         result.success(config)
+                    }
+
+                    "gateShown" -> {
+                        Log.d(TAG, "gateShown diterima")
+                        result.success(null)
+                        onShown()
                     }
 
                     "recordDelta" -> {
@@ -57,6 +64,18 @@ class GateChannelHandler(
                 result.error("gate_error", error.message, null)
             }
         }
+    }
+
+    fun openSession(config: Map<String, Any>) {
+        val current = channel ?: return
+        runCatching { current.invokeMethod("openGate", config) }
+            .onFailure { Log.w(TAG, "gagal mengirim openGate", it) }
+    }
+
+    fun closeSession() {
+        val current = channel ?: return
+        runCatching { current.invokeMethod("closeGate", null) }
+            .onFailure { Log.w(TAG, "gagal mengirim closeGate", it) }
     }
 
     fun detach() {
