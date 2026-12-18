@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math';
 
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 
 import '../../core/theme/app_fonts.dart';
 import '../../core/theme/app_theme.dart';
@@ -14,14 +15,12 @@ import '../../domain/models/card_models.dart';
 
 class GatePage extends StatefulWidget {
   const GatePage({
-    required this.store,
     required this.config,
     required this.bridge,
     this.clock,
     super.key,
   });
 
-  final StudyStore store;
   final GateLaunchConfig config;
   final GateBridge bridge;
   final DateTime Function()? clock;
@@ -32,6 +31,8 @@ class GatePage extends StatefulWidget {
 
 class _GatePageState extends State<GatePage> {
   final Random _random = Random();
+
+  late final StudyStore _store;
 
   StudyDeck? _deck;
   List<StudyCard> _queue = [];
@@ -53,16 +54,16 @@ class _GatePageState extends State<GatePage> {
       _queue.isEmpty ? null : _queue[_index % _queue.length];
 
   bool get _fsrsMode =>
-      _deck != null &&
-      widget.store.schedulerModeFor(_deck!.id) == SchedulerMode.fsrs;
+      _deck != null && _store.schedulerModeFor(_deck!.id) == SchedulerMode.fsrs;
 
   @override
   void initState() {
     super.initState();
+    _store = context.read<StudyStore>();
     _startedAt = _now();
-    _deck = widget.store.deckById(widget.config.deckId);
+    _deck = _store.deckById(widget.config.deckId);
     _buildQueue();
-    widget.store.gateDeltaSink = (delta) {
+    _store.gateDeltaSink = (delta) {
       unawaited(widget.bridge.recordDelta(delta));
     };
     if (_targetType == GateTargetType.minutes) {
@@ -73,17 +74,17 @@ class _GatePageState extends State<GatePage> {
   @override
   void dispose() {
     _ticker?.cancel();
-    widget.store.gateDeltaSink = null;
+    _store.gateDeltaSink = null;
     super.dispose();
   }
 
   void _buildQueue() {
     final deck = _deck;
     if (deck == null) return;
-    final all = [...widget.store.cardsForDeck(deck)];
+    final all = [..._store.cardsForDeck(deck)];
     List<StudyCard> pool;
-    if (widget.store.schedulerModeFor(deck.id) == SchedulerMode.fsrs) {
-      final due = widget.store.dueCardsForDeck(deck);
+    if (_store.schedulerModeFor(deck.id) == SchedulerMode.fsrs) {
+      final due = _store.dueCardsForDeck(deck);
       pool = due.isNotEmpty ? [...due] : all;
     } else {
       pool = all;
@@ -117,7 +118,7 @@ class _GatePageState extends State<GatePage> {
   Future<void> _rate(ReviewRating rating) async {
     final card = _current;
     if (card == null || _finished) return;
-    await widget.store.reviewCard(card, rating);
+    await _store.reviewCard(card, rating);
     if (!mounted) return;
     setState(() {
       _reviewed++;
@@ -129,7 +130,7 @@ class _GatePageState extends State<GatePage> {
   void _mark({bool? memorized, bool? difficult}) {
     final card = _current;
     if (card == null || _finished) return;
-    final item = widget.store.progressFor(card.id);
+    final item = _store.progressFor(card.id);
     if (memorized != null) {
       item.memorized = memorized;
       if (memorized) item.difficult = false;
@@ -137,7 +138,7 @@ class _GatePageState extends State<GatePage> {
     if (difficult != null) {
       item.difficult = difficult;
     }
-    widget.store.recordCard(card);
+    _store.recordCard(card);
     setState(() {
       _reviewed++;
       _advance();
@@ -200,16 +201,10 @@ class _GatePageState extends State<GatePage> {
                 : widget.config.appLabel,
           ),
           actions: [
-            TextButton(
-              onPressed: _confirmGiveUp,
-              child: const Text('Keluar'),
-            ),
+            TextButton(onPressed: _confirmGiveUp, child: const Text('Keluar')),
           ],
         ),
-        body: SafeArea(
-          bottom: false,
-          child: _buildBody(palette),
-        ),
+        body: SafeArea(bottom: false, child: _buildBody(palette)),
         bottomNavigationBar: _finished || _current == null
             ? null
             : (_fsrsMode ? _buildFsrsBar() : _buildManualBar()),
@@ -256,9 +251,9 @@ class _GatePageState extends State<GatePage> {
               ? 'Mode FSRS mengikuti pengaturan deck.'
               : 'Balik kartu lalu tandai hafal atau susah.',
           textAlign: TextAlign.center,
-          style: Theme.of(context).textTheme.bodySmall?.copyWith(
-            color: palette.textMuted,
-          ),
+          style: Theme.of(
+            context,
+          ).textTheme.bodySmall?.copyWith(color: palette.textMuted),
         ),
       ],
     );
@@ -329,7 +324,9 @@ class _GatePageState extends State<GatePage> {
             padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 28),
             child: AnimatedSwitcher(
               duration: const Duration(milliseconds: 220),
-              child: _isBack ? _buildBack(card, palette) : _buildFront(card, palette),
+              child: _isBack
+                  ? _buildBack(card, palette)
+                  : _buildFront(card, palette),
             ),
           ),
         ),
@@ -352,16 +349,13 @@ class _GatePageState extends State<GatePage> {
             weight: FontWeight.w600,
           ),
         ),
-        if (card.category == CardCategory.kotoba && card.reading.isNotEmpty) ...[
+        if (card.category == CardCategory.kotoba &&
+            card.reading.isNotEmpty) ...[
           const SizedBox(height: 10),
           Text(
             card.reading,
             textAlign: TextAlign.center,
-            style: _jpStyle(
-              22,
-              palette,
-              color: palette.textSecondary,
-            ),
+            style: _jpStyle(22, palette, color: palette.textSecondary),
           ),
         ],
       ],
@@ -369,7 +363,7 @@ class _GatePageState extends State<GatePage> {
   }
 
   Widget _buildBack(StudyCard card, AppPalette palette) {
-    final settings = widget.store.settings;
+    final settings = _store.settings;
     return Column(
       key: const ValueKey('gate-back'),
       mainAxisSize: MainAxisSize.min,
@@ -441,7 +435,7 @@ class _GatePageState extends State<GatePage> {
 
   Widget _buildManualBar() {
     final card = _current!;
-    final item = widget.store.progress[card.id];
+    final item = _store.progress[card.id];
     final difficult = item?.difficult ?? false;
     final memorized = item?.memorized ?? false;
     final palette = AppPalette.of(context);
@@ -461,7 +455,10 @@ class _GatePageState extends State<GatePage> {
                       : palette.borderSubtle,
                 ),
               ),
-              onPressed: () => _mark(difficult: !difficult, memorized: memorized ? false : null),
+              onPressed: () => _mark(
+                difficult: !difficult,
+                memorized: memorized ? false : null,
+              ),
               child: Text(difficult ? 'Susah ✓' : 'Susah'),
             ),
           ),
@@ -471,7 +468,10 @@ class _GatePageState extends State<GatePage> {
               style: FilledButton.styleFrom(
                 minimumSize: const Size.fromHeight(52),
               ),
-              onPressed: () => _mark(memorized: !memorized, difficult: memorized ? null : false),
+              onPressed: () => _mark(
+                memorized: !memorized,
+                difficult: memorized ? null : false,
+              ),
               child: Text(memorized ? 'Hafal ✓' : 'Sudah hafal'),
             ),
           ),
@@ -523,9 +523,7 @@ class _GatePageState extends State<GatePage> {
                       ),
                       const SizedBox(height: 2),
                       Text(
-                        _formatInterval(
-                          widget.store.previewDueFor(card, rating),
-                        ),
+                        _formatInterval(_store.previewDueFor(card, rating)),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(

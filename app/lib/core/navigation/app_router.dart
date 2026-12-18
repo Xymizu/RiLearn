@@ -1,10 +1,9 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 
 import '../../data/repositories/onboarding_repository.dart';
 import '../../data/repositories/study_store.dart';
-import '../../data/services/blocker_bridge.dart';
 import '../../domain/models/card_models.dart';
-import '../theme/theme_controller.dart';
 import '../../presentation/pages/backup_restore_page.dart';
 import '../../presentation/pages/blocker_settings_page.dart';
 import '../../presentation/pages/card_editor_page.dart';
@@ -39,63 +38,46 @@ abstract final class AppRoutes {
 }
 
 abstract final class AppRouter {
-  static Route<void>? onGenerateRoute(
-    RouteSettings settings,
-    OnboardingRepository onboardingRepository,
-    ThemeController themeController,
-    StudyStore store,
-  ) {
+  static Route<void>? onGenerateRoute(RouteSettings settings) {
     final builder = switch (settings.name) {
-      AppRoutes.onboarding => (_) => OnboardingPage(
+      AppRoutes.onboarding => (BuildContext context) => OnboardingPage(
         onCompleted: (nickname) {
-          onboardingRepository.complete();
+          context.read<OnboardingRepository>().complete();
+          final store = context.read<StudyStore>();
           store.settings.nickname = nickname;
           store.save();
         },
       ),
       AppRoutes.dashboard => (_) => DashboardPage(
-        store: store,
         nickname: settings.arguments as String?,
       ),
-      AppRoutes.decks => (_) => DecksPage(store: store),
+      AppRoutes.decks => (_) => const DecksPage(),
       AppRoutes.flashcard => (_) => FlashcardPage(
-        store: store,
         category: (settings.arguments as Map?)?['category'] as CardCategory?,
         level: (settings.arguments as Map?)?['level'] as CardLevel?,
         deckId: (settings.arguments as Map?)?['deckId'] as String?,
       ),
-      AppRoutes.settings => (_) => SettingsPage(
-        store: store,
-        themeController: themeController,
-      ),
-      AppRoutes.backupRestore => (_) => BackupRestorePage(store: store),
-      AppRoutes.importCsv => (_) => ImportCsvPage(store: store),
+      AppRoutes.settings => (_) => const SettingsPage(),
+      AppRoutes.backupRestore => (_) => const BackupRestorePage(),
+      AppRoutes.importCsv => (_) => const ImportCsvPage(),
       AppRoutes.deckEditor => (_) => DeckEditorPage(
-        store: store,
         deckId: (settings.arguments as Map?)?['deckId'] as String?,
       ),
       AppRoutes.cardEditor => (_) => CardEditorPage(
-        store: store,
         deckId: (settings.arguments as Map?)?['deckId'] as String?,
         cardId: (settings.arguments as Map?)?['cardId'] as String?,
       ),
-      AppRoutes.groups => (_) => GroupsPage(store: store),
+      AppRoutes.groups => (_) => const GroupsPage(),
       AppRoutes.groupEditor => (_) => GroupEditorPage(
-        store: store,
         groupId: (settings.arguments as Map?)?['groupId'] as String?,
       ),
       AppRoutes.groupDetail => (_) => GroupDetailPage(
-        store: store,
         groupId: (settings.arguments as Map?)?['groupId'] as String?,
       ),
       AppRoutes.deckPicker => (_) => DeckPickerPage(
-        store: store,
         groupId: (settings.arguments as Map?)?['groupId'] as String?,
       ),
-      AppRoutes.blocker => (_) => BlockerSettingsPage(
-        store: store,
-        bridge: MethodChannelBlockerBridge(),
-      ),
+      AppRoutes.blocker => (_) => const BlockerSettingsPage(),
       _ => (_) => const PlaceholderPage(
         title: 'Halaman tidak ditemukan',
         description: 'Rute yang diminta tidak tersedia.',

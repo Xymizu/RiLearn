@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 
 import '../../core/theme/app_theme.dart';
 import '../../core/widgets/app_card.dart';
@@ -7,14 +8,8 @@ import '../../data/repositories/study_store.dart';
 import '../../domain/models/card_models.dart';
 
 class CardEditorPage extends StatefulWidget {
-  const CardEditorPage({
-    required this.store,
-    this.deckId,
-    this.cardId,
-    super.key,
-  });
+  const CardEditorPage({this.deckId, this.cardId, super.key});
 
-  final StudyStore store;
   final String? deckId;
   final String? cardId;
 
@@ -31,16 +26,15 @@ class _CardEditorPageState extends State<CardEditorPage> {
   String? _error;
   bool _busy = false;
 
-  StudyDeck? get _deck => widget.deckId == null
-      ? null
-      : widget.store.deckById(widget.deckId!);
+  StudyStore get _store => context.read<StudyStore>();
+
+  StudyDeck? get _deck =>
+      widget.deckId == null ? null : _store.deckById(widget.deckId!);
 
   @override
   void initState() {
     super.initState();
-    _original = widget.cardId == null
-        ? null
-        : widget.store.cardById(widget.cardId!);
+    _original = widget.cardId == null ? null : _store.cardById(widget.cardId!);
     _front = TextEditingController(text: _original?.front ?? '');
     _reading = TextEditingController(text: _original?.reading ?? '');
     _meaning = TextEditingController(text: _original?.meaning ?? '');
@@ -70,7 +64,7 @@ class _CardEditorPageState extends State<CardEditorPage> {
       _error = null;
     });
     try {
-      await widget.store.saveCard(
+      await _store.saveCard(
         deck: deck,
         original: _original,
         front: front,

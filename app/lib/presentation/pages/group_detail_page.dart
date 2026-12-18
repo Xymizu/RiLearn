@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 
 import '../../core/navigation/app_router.dart';
 import '../../core/theme/app_theme.dart';
@@ -7,133 +8,130 @@ import '../../data/repositories/study_store.dart';
 import '../../domain/models/card_models.dart';
 
 class GroupDetailPage extends StatelessWidget {
-  const GroupDetailPage({required this.store, this.groupId, super.key});
+  const GroupDetailPage({this.groupId, super.key});
 
-  final StudyStore store;
   final String? groupId;
 
   @override
   Widget build(BuildContext context) {
-    return AnimatedBuilder(
-      animation: store,
-      builder: (context, child) {
-        final group = groupId == null ? null : store.groupById(groupId!);
-        if (group == null) {
-          return Scaffold(
-            appBar: AppBar(title: const Text('Detail grup')),
-            body: const Center(child: Text('Grup tidak ditemukan.')),
-          );
-        }
-        final palette = AppPalette.of(context);
-        final textTheme = Theme.of(context).textTheme;
-        final decks = store.decksForGroup(group);
-        final total = store.cardCountForGroup(group);
-        final done = store.memorizedCountForGroup(group);
-        final percent = total == 0 ? 0 : done * 100 ~/ total;
-        return Scaffold(
-          appBar: AppBar(
-            title: Text(group.name),
-            actions: [
-              IconButton(
-                tooltip: 'Edit grup',
-                icon: const Icon(Icons.edit_outlined),
-                onPressed: () => Navigator.pushNamed(
-                  context,
-                  AppRoutes.groupEditor,
-                  arguments: {'groupId': group.id},
-                ),
-              ),
-              IconButton(
-                tooltip: 'Hapus grup',
-                icon: const Icon(Icons.delete_outline),
-                onPressed: () => _confirmDelete(context, group),
-              ),
-              const SizedBox(width: 8),
-            ],
+    final store = context.watch<StudyStore>();
+    final group = groupId == null ? null : store.groupById(groupId!);
+    if (group == null) {
+      return Scaffold(
+        appBar: AppBar(title: const Text('Detail grup')),
+        body: const Center(child: Text('Grup tidak ditemukan.')),
+      );
+    }
+    final palette = AppPalette.of(context);
+    final textTheme = Theme.of(context).textTheme;
+    final decks = store.decksForGroup(group);
+    final total = store.cardCountForGroup(group);
+    final done = store.memorizedCountForGroup(group);
+    final percent = total == 0 ? 0 : done * 100 ~/ total;
+    return Scaffold(
+      appBar: AppBar(
+        title: Text(group.name),
+        actions: [
+          IconButton(
+            tooltip: 'Edit grup',
+            icon: const Icon(Icons.edit_outlined),
+            onPressed: () => Navigator.pushNamed(
+              context,
+              AppRoutes.groupEditor,
+              arguments: {'groupId': group.id},
+            ),
           ),
-          body: ListView(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
-            children: [
-              AppCard(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    if (group.description.isNotEmpty) ...[
-                      Text(
-                        group.description,
-                        style: textTheme.bodyMedium?.copyWith(
-                          color: palette.textSecondary,
-                        ),
-                      ),
-                      const SizedBox(height: 12),
-                    ],
-                    Text(
-                      '${decks.length} deck · $percent%',
-                      style: textTheme.titleMedium,
+          IconButton(
+            tooltip: 'Hapus grup',
+            icon: const Icon(Icons.delete_outline),
+            onPressed: () => _confirmDelete(context, group),
+          ),
+          const SizedBox(width: 8),
+        ],
+      ),
+      body: ListView(
+        padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+        children: [
+          AppCard(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                if (group.description.isNotEmpty) ...[
+                  Text(
+                    group.description,
+                    style: textTheme.bodyMedium?.copyWith(
+                      color: palette.textSecondary,
                     ),
-                    const SizedBox(height: 12),
-                    ClipRRect(
-                      borderRadius: BorderRadius.circular(AppRadius.pill),
-                      child: LinearProgressIndicator(
-                        value: total == 0 ? 0 : done / total,
-                        minHeight: 8,
-                        backgroundColor: palette.surface2,
-                      ),
-                    ),
-                    const SizedBox(height: 10),
-                    Text(
-                      '$done dari $total kartu sudah hafal',
-                      style: textTheme.bodySmall?.copyWith(
-                        color: palette.textSecondary,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 16),
-              SizedBox(
-                width: double.infinity,
-                child: FilledButton.icon(
-                  onPressed: () => Navigator.pushNamed(
-                    context,
-                    AppRoutes.deckPicker,
-                    arguments: {'groupId': group.id},
                   ),
-                  icon: const Icon(Icons.add),
-                  label: const Text('Tambah deck'),
+                  const SizedBox(height: 12),
+                ],
+                Text(
+                  '${decks.length} deck · $percent%',
+                  style: textTheme.titleMedium,
                 ),
-              ),
-              const SizedBox(height: 20),
-              Text('Deck di grup', style: textTheme.titleLarge),
-              const SizedBox(height: 8),
-              if (decks.isEmpty)
-                AppCard(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'Grup ini belum memiliki deck. Tambahkan deck untuk '
-                        'mengelompokkannya.',
-                        style: textTheme.bodyMedium?.copyWith(
-                          color: palette.textSecondary,
-                        ),
-                      ),
-                    ],
+                const SizedBox(height: 12),
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(AppRadius.pill),
+                  child: LinearProgressIndicator(
+                    value: total == 0 ? 0 : done / total,
+                    minHeight: 8,
+                    backgroundColor: palette.surface2,
                   ),
                 ),
-              for (final deck in decks)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 8),
-                  child: _GroupDeckTile(store: store, group: group, deck: deck),
+                const SizedBox(height: 10),
+                Text(
+                  '$done dari $total kartu sudah hafal',
+                  style: textTheme.bodySmall?.copyWith(
+                    color: palette.textSecondary,
+                  ),
                 ),
-            ],
+              ],
+            ),
           ),
-        );
-      },
+          const SizedBox(height: 16),
+          SizedBox(
+            width: double.infinity,
+            child: FilledButton.icon(
+              onPressed: () => Navigator.pushNamed(
+                context,
+                AppRoutes.deckPicker,
+                arguments: {'groupId': group.id},
+              ),
+              icon: const Icon(Icons.add),
+              label: const Text('Tambah deck'),
+            ),
+          ),
+          const SizedBox(height: 20),
+          Text('Deck di grup', style: textTheme.titleLarge),
+          const SizedBox(height: 8),
+          if (decks.isEmpty)
+            AppCard(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Grup ini belum memiliki deck. Tambahkan deck untuk '
+                    'mengelompokkannya.',
+                    style: textTheme.bodyMedium?.copyWith(
+                      color: palette.textSecondary,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          for (final deck in decks)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: _GroupDeckTile(group: group, deck: deck),
+            ),
+        ],
+      ),
     );
   }
 
   Future<void> _confirmDelete(BuildContext context, StudyGroup group) async {
+    final store = context.read<StudyStore>();
+    final navigator = Navigator.of(context);
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
@@ -155,23 +153,19 @@ class GroupDetailPage extends StatelessWidget {
     );
     if (confirmed != true) return;
     await store.deleteGroup(group);
-    if (context.mounted) Navigator.pop(context);
+    if (navigator.mounted) navigator.pop();
   }
 }
 
 class _GroupDeckTile extends StatelessWidget {
-  const _GroupDeckTile({
-    required this.store,
-    required this.group,
-    required this.deck,
-  });
+  const _GroupDeckTile({required this.group, required this.deck});
 
-  final StudyStore store;
   final StudyGroup group;
   final StudyDeck deck;
 
   @override
   Widget build(BuildContext context) {
+    final store = context.watch<StudyStore>();
     final palette = AppPalette.of(context);
     final textTheme = Theme.of(context).textTheme;
     final cards = store.cardsForDeck(deck);

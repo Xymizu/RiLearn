@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:file_picker/file_picker.dart';
+import 'package:provider/provider.dart';
 
 import '../../core/theme/app_theme.dart';
 import '../../core/widgets/app_card.dart';
@@ -9,8 +10,7 @@ import '../../data/repositories/study_store.dart';
 import '../../domain/models/card_models.dart';
 
 class BackupRestorePage extends StatefulWidget {
-  const BackupRestorePage({required this.store, super.key});
-  final StudyStore store;
+  const BackupRestorePage({super.key});
   @override
   State<BackupRestorePage> createState() => _BackupRestorePageState();
 }
@@ -18,6 +18,8 @@ class BackupRestorePage extends StatefulWidget {
 class _BackupRestorePageState extends State<BackupRestorePage> {
   final _controller = TextEditingController();
   String? message;
+
+  StudyStore get _store => context.read<StudyStore>();
 
   @override
   void dispose() {
@@ -28,16 +30,16 @@ class _BackupRestorePageState extends State<BackupRestorePage> {
   Future<void> _export() async {
     final backup = BackupData(
       exportedAt: DateTime.now(),
-      settings: widget.store.settings,
-      progress: widget.store.progress.values.toList(),
-      streak: widget.store.streak,
-      history: widget.store.history,
-      customDecks: widget.store.customDecks.toList(),
-      customCards: widget.store.customCards.toList(),
-      cardOverrides: widget.store.cardOverrides.values.toList(),
-      deletedCardIds: widget.store.deletedBuiltInCardIds.toList(),
-      hiddenDeckIds: widget.store.hiddenDeckIds.toList(),
-      groups: widget.store.groups.toList(),
+      settings: _store.settings,
+      progress: _store.progress.values.toList(),
+      streak: _store.streak,
+      history: _store.history,
+      customDecks: _store.customDecks.toList(),
+      customCards: _store.customCards.toList(),
+      cardOverrides: _store.cardOverrides.values.toList(),
+      deletedCardIds: _store.deletedBuiltInCardIds.toList(),
+      hiddenDeckIds: _store.hiddenDeckIds.toList(),
+      groups: _store.groups.toList(),
     );
     _controller.text = backup.encode();
     await FilePicker.platform.saveFile(
@@ -45,8 +47,8 @@ class _BackupRestorePageState extends State<BackupRestorePage> {
       fileName: 'jpnarabu-backup.json',
       bytes: utf8.encode(_controller.text),
     );
-    widget.store.lastBackupAt = backup.exportedAt;
-    await widget.store.save();
+    _store.lastBackupAt = backup.exportedAt;
+    await _store.save();
     setState(() => message = 'Backup dibuat. Salin JSON ini ke file lokal.');
   }
 
@@ -86,11 +88,11 @@ class _BackupRestorePageState extends State<BackupRestorePage> {
         ),
       );
       if (confirmed != true) return;
-      final known = widget.store.cards.map((card) => card.id).toSet();
+      final known = _store.cards.map((card) => card.id).toSet();
       final ignored = backup.progress
           .where((item) => !known.contains(item.cardId))
           .length;
-      await widget.store.applyBackup(backup);
+      await _store.applyBackup(backup);
       setState(
         () => message =
             'Restore berhasil. $ignored ID kartu tidak dikenal diabaikan.',
@@ -123,7 +125,7 @@ class _BackupRestorePageState extends State<BackupRestorePage> {
                 Expanded(
                   child: Text(
                     'Backup terakhir: '
-                    '${widget.store.lastBackupAt?.toLocal() ?? 'Belum ada'}',
+                    '${_store.lastBackupAt?.toLocal() ?? 'Belum ada'}',
                     style: textTheme.bodySmall?.copyWith(
                       color: palette.textSecondary,
                     ),

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 
 import '../../core/navigation/app_router.dart';
 import '../../core/theme/app_theme.dart' as theme;
@@ -8,20 +9,17 @@ import '../../data/repositories/study_store.dart';
 import '../../domain/models/card_models.dart';
 
 class SettingsPage extends StatefulWidget {
-  const SettingsPage({
-    required this.store,
-    required this.themeController,
-    super.key,
-  });
-  final StudyStore store;
-  final ThemeController themeController;
+  const SettingsPage({super.key});
+
   @override
   State<SettingsPage> createState() => _SettingsPageState();
 }
 
 class _SettingsPageState extends State<SettingsPage> {
+  StudyStore get store => context.read<StudyStore>();
+
   late final TextEditingController _name = TextEditingController(
-    text: widget.store.settings.nickname,
+    text: store.settings.nickname,
   );
 
   @override
@@ -31,7 +29,7 @@ class _SettingsPageState extends State<SettingsPage> {
   }
 
   Future<void> _reset() async {
-    final count = widget.store.progress.length;
+    final count = store.progress.length;
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
@@ -52,12 +50,14 @@ class _SettingsPageState extends State<SettingsPage> {
       ),
     );
     if (confirmed != true) return;
-    await widget.store.reset();
+    await store.reset();
     if (mounted) setState(() {});
   }
 
   @override
   Widget build(BuildContext context) {
+    final themeController = context.watch<ThemeController>();
+    final store = context.watch<StudyStore>();
     final palette = theme.AppPalette.of(context);
     final textTheme = Theme.of(context).textTheme;
     return Scaffold(
@@ -73,8 +73,8 @@ class _SettingsPageState extends State<SettingsPage> {
               textInputAction: TextInputAction.done,
               decoration: const InputDecoration(labelText: 'Nama panggilan'),
               onSubmitted: (value) {
-                widget.store.settings.nickname = value.trim();
-                widget.store.save();
+                store.settings.nickname = value.trim();
+                store.save();
               },
             ),
           ),
@@ -83,44 +83,41 @@ class _SettingsPageState extends State<SettingsPage> {
             padding: const EdgeInsets.symmetric(vertical: 4),
             child: Column(
               children: [
-                ListenableBuilder(
-                  listenable: widget.themeController,
-                  builder: (context, child) => SwitchListTile(
-                    title: const Text('Gunakan tema gelap'),
-                    value: widget.themeController.isDark,
-                    onChanged: (value) {
-                      widget.themeController.setMode(
-                        value ? ThemeMode.dark : ThemeMode.light,
-                      );
-                      widget.store.settings.theme = value
-                          ? AppTheme.dark
-                          : AppTheme.light;
-                      widget.store.save();
-                    },
-                  ),
+                SwitchListTile(
+                  title: const Text('Gunakan tema gelap'),
+                  value: themeController.isDark,
+                  onChanged: (value) {
+                    themeController.setMode(
+                      value ? ThemeMode.dark : ThemeMode.light,
+                    );
+                    store.settings.theme = value
+                        ? AppTheme.dark
+                        : AppTheme.light;
+                    store.save();
+                  },
                 ),
                 Divider(height: 1, indent: 16, endIndent: 16),
                 SwitchListTile(
                   title: const Text('Tampilkan onyomi'),
-                  value: widget.store.settings.showOnyomi,
+                  value: store.settings.showOnyomi,
                   onChanged: (value) => setState(() {
-                    widget.store.settings.showOnyomi = value;
-                    widget.store.save();
+                    store.settings.showOnyomi = value;
+                    store.save();
                   }),
                 ),
                 Divider(height: 1, indent: 16, endIndent: 16),
                 SwitchListTile(
                   title: const Text('Tampilkan contoh kata'),
-                  value: widget.store.settings.showExamples,
+                  value: store.settings.showExamples,
                   onChanged: (value) => setState(() {
-                    widget.store.settings.showExamples = value;
-                    widget.store.save();
+                    store.settings.showExamples = value;
+                    store.save();
                   }),
                 ),
               ],
             ),
           ),
-          if (widget.store.hiddenDeckIds.isNotEmpty) ...[
+          if (store.hiddenDeckIds.isNotEmpty) ...[
             const SizedBox(height: 12),
             AppCard(
               padding: const EdgeInsets.all(16),
@@ -130,7 +127,7 @@ class _SettingsPageState extends State<SettingsPage> {
                   Text('Kategori disembunyikan', style: textTheme.titleMedium),
                   const SizedBox(height: 4),
                   Text(
-                    '${widget.store.hiddenDeckIds.length} kategori bawaan '
+                    '${store.hiddenDeckIds.length} kategori bawaan '
                     'sedang disembunyikan.',
                     style: textTheme.bodySmall?.copyWith(
                       color: palette.textSecondary,
@@ -141,7 +138,7 @@ class _SettingsPageState extends State<SettingsPage> {
                     width: double.infinity,
                     child: OutlinedButton(
                       onPressed: () async {
-                        await widget.store.restoreHiddenDecks();
+                        await store.restoreHiddenDecks();
                         if (mounted) setState(() {});
                       },
                       child: const Text('Pulihkan kategori bawaan'),
@@ -180,10 +177,10 @@ class _SettingsPageState extends State<SettingsPage> {
                         label: Text('Besar'),
                       ),
                     ],
-                    selected: {widget.store.settings.flashcardTextSize},
+                    selected: {store.settings.flashcardTextSize},
                     onSelectionChanged: (selection) => setState(() {
-                      widget.store.settings.flashcardTextSize = selection.first;
-                      widget.store.save();
+                      store.settings.flashcardTextSize = selection.first;
+                      store.save();
                     }),
                   ),
                 ),
@@ -195,15 +192,15 @@ class _SettingsPageState extends State<SettingsPage> {
                     'Streak bertambah setelah target aktivitas tercapai. '
                     'Jika dimatikan, satu aktivitas pun sudah dihitung.',
                   ),
-                  value: widget.store.settings.dailyTargetEnabled,
+                  value: store.settings.dailyTargetEnabled,
                   onChanged: (value) => setState(() {
-                    widget.store.settings.dailyTargetEnabled = value;
-                    widget.store.save();
+                    store.settings.dailyTargetEnabled = value;
+                    store.save();
                   }),
                 ),
-                if (widget.store.settings.dailyTargetEnabled)
+                if (store.settings.dailyTargetEnabled)
                   DropdownButtonFormField<int>(
-                    initialValue: widget.store.settings.dailyTarget,
+                    initialValue: store.settings.dailyTarget,
                     decoration: const InputDecoration(
                       labelText: 'Target harian',
                     ),
@@ -217,9 +214,9 @@ class _SettingsPageState extends State<SettingsPage> {
                         .toList(),
                     onChanged: (value) => setState(() {
                       if (value != null) {
-                        widget.store.settings.dailyTarget = value;
+                        store.settings.dailyTarget = value;
                       }
-                      widget.store.save();
+                      store.save();
                     }),
                   ),
               ],
@@ -242,7 +239,7 @@ class _SettingsPageState extends State<SettingsPage> {
                 ),
                 const SizedBox(height: 12),
                 DropdownButtonFormField<double>(
-                  initialValue: widget.store.settings.fsrsDesiredRetention,
+                  initialValue: store.settings.fsrsDesiredRetention,
                   decoration: const InputDecoration(
                     labelText: 'Target retensi',
                   ),
@@ -256,14 +253,14 @@ class _SettingsPageState extends State<SettingsPage> {
                       .toList(),
                   onChanged: (value) => setState(() {
                     if (value != null) {
-                      widget.store.settings.fsrsDesiredRetention = value;
+                      store.settings.fsrsDesiredRetention = value;
                     }
-                    widget.store.save();
+                    store.save();
                   }),
                 ),
                 const SizedBox(height: 12),
                 DropdownButtonFormField<int>(
-                  initialValue: widget.store.settings.fsrsNewCardsPerDay,
+                  initialValue: store.settings.fsrsNewCardsPerDay,
                   decoration: const InputDecoration(
                     labelText: 'Kartu baru per hari',
                   ),
@@ -277,9 +274,9 @@ class _SettingsPageState extends State<SettingsPage> {
                       .toList(),
                   onChanged: (value) => setState(() {
                     if (value != null) {
-                      widget.store.settings.fsrsNewCardsPerDay = value;
+                      store.settings.fsrsNewCardsPerDay = value;
                     }
-                    widget.store.save();
+                    store.save();
                   }),
                 ),
               ],
@@ -295,8 +292,7 @@ class _SettingsPageState extends State<SettingsPage> {
                 'Kunci aplikasi sampai selesai hafalan (Android)',
               ),
               trailing: const Icon(Icons.chevron_right),
-              onTap: () =>
-                  Navigator.pushNamed(context, AppRoutes.blocker),
+              onTap: () => Navigator.pushNamed(context, AppRoutes.blocker),
             ),
           ),
           const SizedBox(height: 12),

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:provider/provider.dart';
 import 'package:jpnarabu_app/core/theme/app_theme.dart' as theme;
 import 'package:jpnarabu_app/data/repositories/study_store.dart';
 import 'package:jpnarabu_app/data/services/blocker_bridge.dart';
@@ -67,14 +68,18 @@ StudyStore _store() {
 }
 
 void main() {
-  testWidgets('gerbang mode manual lulus setelah target kartu tercapai',
-      (tester) async {
+  testWidgets('gerbang mode manual lulus setelah target kartu tercapai', (
+    tester,
+  ) async {
     final store = _store();
     final bridge = _FakeGateBridge();
     await tester.pumpWidget(
-      MaterialApp(
-        theme: theme.AppTheme.light(),
-        home: GatePage(store: store, config: _config(), bridge: bridge),
+      ChangeNotifierProvider<StudyStore>.value(
+        value: store,
+        child: MaterialApp(
+          theme: theme.AppTheme.light(),
+          home: GatePage(config: _config(), bridge: bridge),
+        ),
       ),
     );
 
@@ -92,25 +97,27 @@ void main() {
 
     expect(bridge.passCount, 1);
     expect(bridge.deltas, hasLength(2));
-    expect(bridge.deltas.every((delta) => delta.mode == SchedulerMode.manual),
-        isTrue);
+    expect(
+      bridge.deltas.every((delta) => delta.mode == SchedulerMode.manual),
+      isTrue,
+    );
     expect(bridge.deltas.every((delta) => delta.memorized == true), isTrue);
     expect(store.history, isEmpty);
     expect(find.textContaining('Hafalan selesai'), findsOneWidget);
   });
 
-  testWidgets('gerbang mode FSRS memakai rating dan mencatat delta',
-      (tester) async {
+  testWidgets('gerbang mode FSRS memakai rating dan mencatat delta', (
+    tester,
+  ) async {
     final store = _store();
     store.settings.deckSchedulers[_deck.id] = SchedulerMode.fsrs;
     final bridge = _FakeGateBridge();
     await tester.pumpWidget(
-      MaterialApp(
-        theme: theme.AppTheme.light(),
-        home: GatePage(
-          store: store,
-          config: _config(targetCards: 1),
-          bridge: bridge,
+      ChangeNotifierProvider<StudyStore>.value(
+        value: store,
+        child: MaterialApp(
+          theme: theme.AppTheme.light(),
+          home: GatePage(config: _config(targetCards: 1), bridge: bridge),
         ),
       ),
     );
@@ -126,22 +133,25 @@ void main() {
     expect(store.progressFor(bridge.deltas.single.cardId).fsrsState, isNotNull);
   });
 
-  testWidgets('gerbang target durasi lulus setelah waktu dan satu review',
-      (tester) async {
+  testWidgets('gerbang target durasi lulus setelah waktu dan satu review', (
+    tester,
+  ) async {
     var now = DateTime(2026, 1, 1, 10);
     final store = _store();
     final bridge = _FakeGateBridge();
     await tester.pumpWidget(
-      MaterialApp(
-        theme: theme.AppTheme.light(),
-        home: GatePage(
-          store: store,
-          config: _config(
-            targetType: GateTargetType.minutes,
-            targetMinutes: 1,
+      ChangeNotifierProvider<StudyStore>.value(
+        value: store,
+        child: MaterialApp(
+          theme: theme.AppTheme.light(),
+          home: GatePage(
+            config: _config(
+              targetType: GateTargetType.minutes,
+              targetMinutes: 1,
+            ),
+            bridge: bridge,
+            clock: () => now,
           ),
-          bridge: bridge,
-          clock: () => now,
         ),
       ),
     );

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:provider/provider.dart';
 import 'package:jpnarabu_app/core/theme/app_theme.dart';
 import 'package:jpnarabu_app/data/repositories/study_store.dart';
 import 'package:jpnarabu_app/data/services/blocker_bridge.dart';
@@ -37,8 +38,7 @@ class _FakeBlockerBridge implements BlockerBridge {
   Future<bool> isSupported() async => _status.supported;
 
   @override
-  Future<bool> isAccessibilityEnabled() async =>
-      _status.accessibilityEnabled;
+  Future<bool> isAccessibilityEnabled() async => _status.accessibilityEnabled;
 
   @override
   Future<List<InstalledApp>> listLaunchableApps() async => const [
@@ -92,9 +92,15 @@ Future<void> _pump(
   addTearDown(tester.view.resetPhysicalSize);
   addTearDown(tester.view.resetDevicePixelRatio);
   await tester.pumpWidget(
-    MaterialApp(
-      theme: AppTheme.light(),
-      home: BlockerSettingsPage(store: StudyStore(), bridge: bridge),
+    ChangeNotifierProvider<StudyStore>.value(
+      value: StudyStore(),
+      child: Provider<BlockerBridge>.value(
+        value: bridge,
+        child: MaterialApp(
+          theme: AppTheme.light(),
+          home: const BlockerSettingsPage(),
+        ),
+      ),
     ),
   );
   await tester.pumpAndSettle();
