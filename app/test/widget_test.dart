@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:provider/provider.dart';
 import 'package:jpnarabu_app/data/repositories/onboarding_repository.dart';
 import 'package:jpnarabu_app/data/repositories/study_store.dart';
 import 'package:jpnarabu_app/domain/models/card_models.dart';
@@ -102,7 +103,12 @@ void main() {
       ),
     ];
 
-    await tester.pumpWidget(MaterialApp(home: DashboardPage(store: store)));
+    await tester.pumpWidget(
+      ChangeNotifierProvider<StudyStore>.value(
+        value: store,
+        child: const MaterialApp(home: DashboardPage()),
+      ),
+    );
     expect(find.text('0%'), findsOneWidget);
     expect(find.text('0 kartu sudah hafal'), findsOneWidget);
 

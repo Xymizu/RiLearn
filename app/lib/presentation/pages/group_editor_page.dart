@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 
 import '../../core/navigation/app_router.dart';
 import '../../core/theme/app_theme.dart';
@@ -7,9 +8,8 @@ import '../../core/widgets/primary_button.dart';
 import '../../data/repositories/study_store.dart';
 
 class GroupEditorPage extends StatefulWidget {
-  const GroupEditorPage({required this.store, this.groupId, super.key});
+  const GroupEditorPage({this.groupId, super.key});
 
-  final StudyStore store;
   final String? groupId;
 
   @override
@@ -33,12 +33,14 @@ class _GroupEditorPageState extends State<GroupEditorPage> {
   bool _busy = false;
   bool _initialized = false;
 
+  StudyStore get _store => context.read<StudyStore>();
+
   @override
   void initState() {
     super.initState();
     final group = widget.groupId == null
         ? null
-        : widget.store.groupById(widget.groupId!);
+        : _store.groupById(widget.groupId!);
     if (group != null) {
       _name.text = group.name;
       _description.text = group.description;
@@ -61,7 +63,7 @@ class _GroupEditorPageState extends State<GroupEditorPage> {
     });
     try {
       if (widget.groupId == null) {
-        final group = await widget.store.createGroup(
+        final group = await _store.createGroup(
           name: _name.text,
           description: _description.text,
           colorHex: _colorHex,
@@ -73,7 +75,7 @@ class _GroupEditorPageState extends State<GroupEditorPage> {
           arguments: {'groupId': group.id},
         );
       } else {
-        final group = widget.store.groupById(widget.groupId!);
+        final group = _store.groupById(widget.groupId!);
         if (group == null) {
           setState(() {
             _busy = false;
@@ -81,7 +83,7 @@ class _GroupEditorPageState extends State<GroupEditorPage> {
           });
           return;
         }
-        await widget.store.updateGroup(
+        await _store.updateGroup(
           group,
           name: _name.text,
           description: _description.text,
@@ -107,7 +109,7 @@ class _GroupEditorPageState extends State<GroupEditorPage> {
     final palette = AppPalette.of(context);
     final textTheme = Theme.of(context).textTheme;
     final editing = widget.groupId != null;
-    final group = editing ? widget.store.groupById(widget.groupId!) : null;
+    final group = editing ? _store.groupById(widget.groupId!) : null;
     if (editing && group == null) {
       return Scaffold(
         appBar: AppBar(title: const Text('Edit grup')),

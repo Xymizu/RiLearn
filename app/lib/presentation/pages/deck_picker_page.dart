@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 
 import '../../core/theme/app_theme.dart';
 import '../../core/widgets/app_card.dart';
@@ -7,9 +8,8 @@ import '../../data/repositories/study_store.dart';
 import '../../domain/models/card_models.dart';
 
 class DeckPickerPage extends StatefulWidget {
-  const DeckPickerPage({required this.store, this.groupId, super.key});
+  const DeckPickerPage({this.groupId, super.key});
 
-  final StudyStore store;
   final String? groupId;
 
   @override
@@ -23,6 +23,8 @@ class _DeckPickerPageState extends State<DeckPickerPage> {
   CardCategory? _category;
   CardLevel? _level;
   bool _busy = false;
+
+  StudyStore get _store => context.read<StudyStore>();
 
   @override
   void dispose() {
@@ -46,7 +48,7 @@ class _DeckPickerPageState extends State<DeckPickerPage> {
       return;
     }
     setState(() => _busy = true);
-    await widget.store.addDecksToGroup(group, _selected);
+    await _store.addDecksToGroup(group, _selected);
     if (!mounted) return;
     Navigator.pop(context);
   }
@@ -57,7 +59,7 @@ class _DeckPickerPageState extends State<DeckPickerPage> {
     final textTheme = Theme.of(context).textTheme;
     final group = widget.groupId == null
         ? null
-        : widget.store.groupById(widget.groupId!);
+        : _store.groupById(widget.groupId!);
     if (group == null) {
       return Scaffold(
         appBar: AppBar(title: const Text('Tambah deck')),
@@ -65,7 +67,7 @@ class _DeckPickerPageState extends State<DeckPickerPage> {
       );
     }
     final query = _query.trim().toLowerCase();
-    final decks = widget.store.visibleDecks.where((deck) {
+    final decks = _store.visibleDecks.where((deck) {
       if (group.deckIds.contains(deck.id)) return false;
       if (_category != null && deck.category != _category) return false;
       if (_level != null && deck.level != _level) return false;
@@ -163,7 +165,7 @@ class _DeckPickerPageState extends State<DeckPickerPage> {
                       itemCount: decks.length,
                       itemBuilder: (context, index) {
                         final deck = decks[index];
-                        final count = widget.store.cardsForDeck(deck).length;
+                        final count = _store.cardsForDeck(deck).length;
                         final selected = _selected.contains(deck.id);
                         return Padding(
                           padding: const EdgeInsets.only(bottom: 8),

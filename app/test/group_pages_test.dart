@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:provider/provider.dart';
 import 'package:jpnarabu_app/core/theme/app_theme.dart';
 import 'package:jpnarabu_app/data/repositories/study_store.dart';
 import 'package:jpnarabu_app/domain/models/card_models.dart' show StudyGroup;
@@ -30,9 +31,9 @@ void main() {
     });
 
     await tester.pumpWidget(
-      MaterialApp(
-        theme: AppTheme.dark(),
-        home: GroupsPage(store: store),
+      ChangeNotifierProvider<StudyStore>.value(
+        value: store,
+        child: MaterialApp(theme: AppTheme.dark(), home: const GroupsPage()),
       ),
     );
     await tester.pumpAndSettle();
@@ -65,9 +66,12 @@ void main() {
     });
 
     await tester.pumpWidget(
-      MaterialApp(
-        theme: AppTheme.dark(),
-        home: GroupDetailPage(store: store, groupId: group.id),
+      ChangeNotifierProvider<StudyStore>.value(
+        value: store,
+        child: MaterialApp(
+          theme: AppTheme.dark(),
+          home: GroupDetailPage(groupId: group.id),
+        ),
       ),
     );
     await tester.pumpAndSettle();

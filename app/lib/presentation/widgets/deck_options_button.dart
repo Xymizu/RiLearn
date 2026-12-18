@@ -1,20 +1,17 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 
 import '../../core/navigation/app_router.dart';
 import '../../data/repositories/study_store.dart';
 import '../../domain/models/card_models.dart';
 
 class DeckOptionsButton extends StatelessWidget {
-  const DeckOptionsButton({
-    required this.store,
-    required this.deck,
-    super.key,
-  });
+  const DeckOptionsButton({required this.deck, super.key});
 
-  final StudyStore store;
   final StudyDeck deck;
 
   Future<void> _delete(BuildContext context) async {
+    final store = context.read<StudyStore>();
     final builtIn = deck.isBuiltIn;
     final confirmed = await showDialog<bool>(
       context: context,
@@ -59,6 +56,7 @@ class DeckOptionsButton extends StatelessWidget {
   }
 
   Future<void> _configureScheduler(BuildContext context) async {
+    final store = context.read<StudyStore>();
     var selected = store.schedulerModeFor(deck.id);
     final result = await showDialog<SchedulerMode>(
       context: context,
@@ -76,10 +74,7 @@ class DeckOptionsButton extends StatelessWidget {
                     value: SchedulerMode.manual,
                     label: Text('Normal'),
                   ),
-                  ButtonSegment(
-                    value: SchedulerMode.fsrs,
-                    label: Text('FSRS'),
-                  ),
+                  ButtonSegment(value: SchedulerMode.fsrs, label: Text('FSRS')),
                 ],
                 selected: {selected},
                 onSelectionChanged: (value) =>

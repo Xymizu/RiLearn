@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:provider/provider.dart';
 import 'package:jpnarabu_app/core/navigation/app_router.dart';
 import 'package:jpnarabu_app/core/theme/app_theme.dart' as theme;
 import 'package:jpnarabu_app/data/repositories/study_store.dart';
@@ -35,26 +36,31 @@ StudyCard _card({
   order: 1,
 );
 
-Widget _app(StudyStore store, {CardCategory? category}) => MaterialApp(
-  home: FlashcardPage(store: store, category: category),
-);
+Widget _app(StudyStore store, {CardCategory? category}) =>
+    ChangeNotifierProvider<StudyStore>.value(
+      value: store,
+      child: MaterialApp(home: FlashcardPage(category: category)),
+    );
 
-Widget _appWithEditor(StudyStore store) => MaterialApp(
-  home: FlashcardPage(store: store, category: CardCategory.kotoba),
-  onGenerateRoute: (settings) {
-    if (settings.name == AppRoutes.cardEditor) {
-      final args = settings.arguments as Map?;
-      return MaterialPageRoute<void>(
-        builder: (_) => CardEditorPage(
-          store: store,
-          deckId: args?['deckId'] as String?,
-          cardId: args?['cardId'] as String?,
-        ),
-      );
-    }
-    return null;
-  },
-);
+Widget _appWithEditor(StudyStore store) =>
+    ChangeNotifierProvider<StudyStore>.value(
+      value: store,
+      child: MaterialApp(
+        home: const FlashcardPage(category: CardCategory.kotoba),
+        onGenerateRoute: (settings) {
+          if (settings.name == AppRoutes.cardEditor) {
+            final args = settings.arguments as Map?;
+            return MaterialPageRoute<void>(
+              builder: (_) => CardEditorPage(
+                deckId: args?['deckId'] as String?,
+                cardId: args?['cardId'] as String?,
+              ),
+            );
+          }
+          return null;
+        },
+      ),
+    );
 
 void main() {
   testWidgets('teks kotoba panjang tampil utuh tanpa overflow', (tester) async {
@@ -223,7 +229,9 @@ void main() {
     expect(find.text('Belum ada kartu pada filter ini.'), findsOneWidget);
   });
 
-  testWidgets('tombol edit kartu langsung mengedit kartu aktif', (tester) async {
+  testWidgets('tombol edit kartu langsung mengedit kartu aktif', (
+    tester,
+  ) async {
     final store = _MemoryStudyStore()..cards = [_card(id: 'a', front: '猫')];
     await tester.pumpWidget(_appWithEditor(store));
     await tester.pumpAndSettle();
@@ -250,9 +258,12 @@ void main() {
   ) async {
     final store = StudyStore()..cards = [_card()];
     await tester.pumpWidget(
-      MaterialApp(
-        theme: theme.AppTheme.dark(),
-        home: FlashcardPage(store: store, category: CardCategory.kotoba),
+      ChangeNotifierProvider<StudyStore>.value(
+        value: store,
+        child: MaterialApp(
+          theme: theme.AppTheme.dark(),
+          home: const FlashcardPage(category: CardCategory.kotoba),
+        ),
       ),
     );
     await tester.pumpAndSettle();

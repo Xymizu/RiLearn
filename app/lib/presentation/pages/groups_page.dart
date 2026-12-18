@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 
 import '../../core/navigation/app_router.dart';
 import '../../core/theme/app_theme.dart';
@@ -7,72 +8,65 @@ import '../../data/repositories/study_store.dart';
 import '../../domain/models/card_models.dart';
 
 class GroupsPage extends StatelessWidget {
-  const GroupsPage({required this.store, super.key});
-
-  final StudyStore store;
+  const GroupsPage({super.key});
 
   @override
   Widget build(BuildContext context) {
-    return AnimatedBuilder(
-      animation: store,
-      builder: (context, child) {
-        final palette = AppPalette.of(context);
-        final textTheme = Theme.of(context).textTheme;
-        final groups = store.groups;
-        return Scaffold(
-          appBar: AppBar(title: const Text('Grup deck')),
-          floatingActionButton: FloatingActionButton.extended(
-            onPressed: () =>
-                Navigator.pushNamed(context, AppRoutes.groupEditor),
-            icon: const Icon(Icons.add),
-            label: const Text('Buat grup'),
-          ),
-          body: ListView(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 96),
-            children: [
-              if (groups.isEmpty)
-                AppCard(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'Belum ada grup. Buat grup pertamamu.',
-                        style: textTheme.bodyMedium?.copyWith(
-                          color: palette.textSecondary,
-                        ),
-                      ),
-                      const SizedBox(height: 8),
-                      Text(
-                        'Grup mengategorikan deck, bukan menggabungkan '
-                        'kartunya.',
-                        style: textTheme.bodySmall?.copyWith(
-                          color: palette.textMuted,
-                        ),
-                      ),
-                    ],
+    final store = context.watch<StudyStore>();
+    final palette = AppPalette.of(context);
+    final textTheme = Theme.of(context).textTheme;
+    final groups = store.groups;
+    return Scaffold(
+      appBar: AppBar(title: const Text('Grup deck')),
+      floatingActionButton: FloatingActionButton.extended(
+        onPressed: () => Navigator.pushNamed(context, AppRoutes.groupEditor),
+        icon: const Icon(Icons.add),
+        label: const Text('Buat grup'),
+      ),
+      body: ListView(
+        padding: const EdgeInsets.fromLTRB(16, 8, 16, 96),
+        children: [
+          if (groups.isEmpty)
+            AppCard(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Belum ada grup. Buat grup pertamamu.',
+                    style: textTheme.bodyMedium?.copyWith(
+                      color: palette.textSecondary,
+                    ),
                   ),
-                ),
-              for (final group in groups)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 8),
-                  child: _GroupTile(store: store, group: group),
-                ),
-            ],
-          ),
-        );
-      },
+                  const SizedBox(height: 8),
+                  Text(
+                    'Grup mengategorikan deck, bukan menggabungkan '
+                    'kartunya.',
+                    style: textTheme.bodySmall?.copyWith(
+                      color: palette.textMuted,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          for (final group in groups)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: _GroupTile(group: group),
+            ),
+        ],
+      ),
     );
   }
 }
 
 class _GroupTile extends StatelessWidget {
-  const _GroupTile({required this.store, required this.group});
+  const _GroupTile({required this.group});
 
-  final StudyStore store;
   final StudyGroup group;
 
   @override
   Widget build(BuildContext context) {
+    final store = context.watch<StudyStore>();
     final palette = AppPalette.of(context);
     final textTheme = Theme.of(context).textTheme;
     final decks = store.visibleDecksForGroup(group);

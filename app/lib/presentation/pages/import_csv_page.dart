@@ -3,6 +3,7 @@ import 'dart:typed_data';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 
 import '../../core/theme/app_theme.dart';
 import '../../core/widgets/app_card.dart';
@@ -12,9 +13,7 @@ import '../../data/services/csv_import_service.dart';
 import '../../domain/models/card_models.dart';
 
 class ImportCsvPage extends StatefulWidget {
-  const ImportCsvPage({required this.store, super.key});
-
-  final StudyStore store;
+  const ImportCsvPage({super.key});
 
   @override
   State<ImportCsvPage> createState() => _ImportCsvPageState();
@@ -141,6 +140,7 @@ class _ImportCsvPageState extends State<ImportCsvPage> {
   }
 
   Future<void> _import() async {
+    final store = context.read<StudyStore>();
     final name = _name.text.trim();
     if (_bytes == null) {
       _setError('Pilih file CSV terlebih dahulu.', clearCards: false);
@@ -183,7 +183,7 @@ class _ImportCsvPageState extends State<ImportCsvPage> {
     final navigator = Navigator.of(context);
     setState(() => _busy = true);
     try {
-      final deck = await widget.store.importDeckFromCards(
+      final deck = await store.importDeckFromCards(
         name: name,
         category: category,
         level: level,

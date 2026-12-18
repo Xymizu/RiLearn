@@ -1,6 +1,7 @@
 import 'dart:math';
 
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 
 import '../../core/navigation/app_router.dart';
 import '../../core/theme/app_fonts.dart';
@@ -11,14 +12,7 @@ import '../../data/services/fsrs_scheduler_service.dart';
 import '../../domain/models/card_models.dart';
 
 class FlashcardPage extends StatefulWidget {
-  const FlashcardPage({
-    required this.store,
-    this.category,
-    this.level,
-    this.deckId,
-    super.key,
-  });
-  final StudyStore store;
+  const FlashcardPage({this.category, this.level, this.deckId, super.key});
   final CardCategory? category;
   final CardLevel? level;
   final String? deckId;
@@ -34,12 +28,14 @@ class _FlashcardPageState extends State<FlashcardPage> {
   late List<StudyCard> cards;
   final Random _random = Random();
 
+  StudyStore get _store => context.read<StudyStore>();
+
   StudyDeck get deck {
     if (widget.deckId != null) {
-      final found = widget.store.deckById(widget.deckId!);
+      final found = _store.deckById(widget.deckId!);
       if (found != null) return found;
     }
-    return widget.store.builtInDeck(
+    return _store.builtInDeck(
       widget.category ?? CardCategory.kotoba,
       widget.level ?? CardLevel.n5,
     );
@@ -48,15 +44,14 @@ class _FlashcardPageState extends State<FlashcardPage> {
   CardCategory get category => deck.category;
   CardLevel get level => deck.level;
 
-  bool get fsrsMode =>
-      widget.store.schedulerModeFor(deck.id) == SchedulerMode.fsrs;
+  bool get fsrsMode => _store.schedulerModeFor(deck.id) == SchedulerMode.fsrs;
 
-  double get _scale => widget.store.settings.flashcardTextScale;
+  double get _scale => _store.settings.flashcardTextScale;
 
   @override
   void initState() {
     super.initState();
-    filter = widget.store.settings.lastFilters[deck.id] ?? CardFilter.all;
+    filter = _store.settings.lastFilters[deck.id] ?? CardFilter.all;
     _refresh();
   }
 
@@ -69,7 +64,7 @@ class _FlashcardPageState extends State<FlashcardPage> {
   }
 
   bool _matchesFilter(StudyCard card) {
-    final item = widget.store.progressFor(card.id);
+    final item = _store.progressFor(card.id);
     return switch (filter) {
       CardFilter.all => true,
       CardFilter.unseen => !item.memorized,
@@ -81,9 +76,9 @@ class _FlashcardPageState extends State<FlashcardPage> {
   void _refresh({bool resetIndex = false}) {
     final previous = index;
     if (fsrsMode) {
-      cards = widget.store.dueCardsForDeck(deck);
+      cards = _store.dueCardsForDeck(deck);
     } else {
-      final all = widget.store.cardsForDeck(deck);
+      final all = _store.cardsForDeck(deck);
       cards = all.where(_matchesFilter).toList();
       if (random) cards.shuffle(_random);
     }
@@ -106,10 +101,10 @@ class _FlashcardPageState extends State<FlashcardPage> {
   void _setFilter(CardFilter value) {
     setState(() {
       filter = value;
-      widget.store.settings.lastFilters[deck.id] = value;
+      _store.settings.lastFilters[deck.id] = value;
       _refresh(resetIndex: true);
     });
-    widget.store.requestSave();
+    _store.requestSave();
   }
 
   void _toggleRandom() {
@@ -138,7 +133,7 @@ class _FlashcardPageState extends State<FlashcardPage> {
   void _mark({bool? memorized, bool? difficult}) {
     if (cards.isEmpty) return;
     final card = cards[index];
-    final item = widget.store.progressFor(card.id);
+    final item = _store.progressFor(card.id);
     setState(() {
       if (memorized != null) {
         item.memorized = memorized;
@@ -146,8 +141,8 @@ class _FlashcardPageState extends State<FlashcardPage> {
       }
       if (difficult != null) item.difficult = difficult;
     });
-    widget.store.recordCard(card);
-    widget.store.requestSave();
+    _store.recordCard(card);
+    _store.requestSave();
     if (!_matchesFilter(card)) {
       setState(() {
         cards.removeAt(index);
@@ -161,7 +156,7 @@ class _FlashcardPageState extends State<FlashcardPage> {
   Future<void> _rate(ReviewRating rating) async {
     if (cards.isEmpty) return;
     final card = cards[index];
-    await widget.store.reviewCard(card, rating);
+    await _store.reviewCard(card, rating);
     if (!mounted) return;
     setState(() {
       cards.removeAt(index);
@@ -296,7 +291,7 @@ class _FlashcardPageState extends State<FlashcardPage> {
   }
 
   Widget _buildFsrsHeader(TextTheme textTheme, AppPalette palette) {
-    final counts = widget.store.queueCountsForDeck(deck);
+    final counts = _store.queueCountsForDeck(deck);
     return Row(
       children: [
         Icon(Icons.auto_awesome, size: 18, color: palette.primary),
@@ -395,7 +390,7 @@ class _FlashcardPageState extends State<FlashcardPage> {
 
   List<Widget> _buildBackChildren(StudyCard current) {
     final palette = AppPalette.of(context);
-    final settings = widget.store.settings;
+    final settings = _store.settings;
     final readingStyle = _baseStyle(22 * _scale, japanese: true);
     final meaningStyle = _baseStyle(
       28 * _scale,
@@ -514,7 +509,7 @@ class _FlashcardPageState extends State<FlashcardPage> {
                   child: _FsrsRatingButton(
                     label: rating.label,
                     interval: _formatInterval(
-                      widget.store.previewDueFor(current, rating),
+                      _store.previewDueFor(current, rating),
                     ),
                     color: colors[rating]!,
                     onPressed: () => _rate(rating),
@@ -536,8 +531,8 @@ class _FlashcardPageState extends State<FlashcardPage> {
 
   Widget _buildBottomBar(StudyCard current) {
     final palette = AppPalette.of(context);
-    final difficult = widget.store.progressFor(current.id).difficult;
-    final memorized = widget.store.progressFor(current.id).memorized;
+    final difficult = _store.progressFor(current.id).difficult;
+    final memorized = _store.progressFor(current.id).memorized;
     return SafeArea(
       top: false,
       child: Container(

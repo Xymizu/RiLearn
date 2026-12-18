@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 
 import '../../core/theme/app_theme.dart';
 import '../../core/widgets/app_card.dart';
@@ -9,14 +10,7 @@ import '../../domain/models/card_models.dart';
 import 'blocked_app_picker_page.dart';
 
 class BlockerSettingsPage extends StatefulWidget {
-  const BlockerSettingsPage({
-    required this.store,
-    required this.bridge,
-    super.key,
-  });
-
-  final StudyStore store;
-  final BlockerBridge bridge;
+  const BlockerSettingsPage({super.key});
 
   @override
   State<BlockerSettingsPage> createState() => _BlockerSettingsPageState();
@@ -28,6 +22,9 @@ class _BlockerSettingsPageState extends State<BlockerSettingsPage>
   List<BlockedAppConfig> _apps = [];
   bool _loading = true;
   bool _saving = false;
+
+  StudyStore get _store => context.read<StudyStore>();
+  BlockerBridge get _bridge => context.read<BlockerBridge>();
 
   @override
   void initState() {
@@ -50,8 +47,8 @@ class _BlockerSettingsPageState extends State<BlockerSettingsPage>
   }
 
   Future<void> _load() async {
-    final status = await widget.bridge.status();
-    final apps = await widget.bridge.getBlockedApps();
+    final status = await _bridge.status();
+    final apps = await _bridge.getBlockedApps();
     if (!mounted) return;
     setState(() {
       _status = status;
@@ -61,17 +58,17 @@ class _BlockerSettingsPageState extends State<BlockerSettingsPage>
   }
 
   Future<void> _refreshStatus() async {
-    final status = await widget.bridge.status();
+    final status = await _bridge.status();
     if (!mounted) return;
     setState(() => _status = status);
   }
 
   Future<void> _saveApps() async {
     setState(() => _saving = true);
-    await widget.bridge.setBlockedApps(_apps);
+    await _bridge.setBlockedApps(_apps);
     if (_apps.any((app) => app.enabled) &&
         !(_status?.blockerEnabled ?? false)) {
-      await widget.bridge.setEnabled(true);
+      await _bridge.setEnabled(true);
     }
     if (!mounted) return;
     setState(() => _saving = false);
@@ -90,7 +87,7 @@ class _BlockerSettingsPageState extends State<BlockerSettingsPage>
         overlayGranted: current.overlayGranted,
       );
     });
-    await widget.bridge.setEnabled(value);
+    await _bridge.setEnabled(value);
     await _refreshStatus();
   }
 
@@ -112,14 +109,12 @@ class _BlockerSettingsPageState extends State<BlockerSettingsPage>
     final selected = await Navigator.push<InstalledApp>(
       context,
       MaterialPageRoute(
-        builder: (_) => BlockedAppPickerPage(
-          bridge: widget.bridge,
-          existing: existing,
-        ),
+        builder: (_) =>
+            BlockedAppPickerPage(bridge: _bridge, existing: existing),
       ),
     );
     if (selected == null || !mounted) return;
-    final decks = widget.store.visibleDecks;
+    final decks = _store.visibleDecks;
     if (decks.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Belum ada deck untuk dipakai.')),
@@ -144,7 +139,9 @@ class _BlockerSettingsPageState extends State<BlockerSettingsPage>
     if (result == null || !mounted) return;
     if (result.deleted) {
       setState(() {
-        _apps = _apps.where((item) => item.packageName != app.packageName).toList();
+        _apps = _apps
+            .where((item) => item.packageName != app.packageName)
+            .toList();
       });
       await _saveApps();
       return;
@@ -168,12 +165,8 @@ class _BlockerSettingsPageState extends State<BlockerSettingsPage>
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
-      builder: (context) => _BlockedAppEditor(
-        store: widget.store,
-        decks: widget.store.visibleDecks,
-        app: app,
-        isNew: isNew,
-      ),
+      builder: (context) =>
+          _BlockedAppEditor(decks: _store.visibleDecks, app: app, isNew: isNew),
     );
   }
 
@@ -282,7 +275,10 @@ class _BlockerSettingsPageState extends State<BlockerSettingsPage>
                 Icon(Icons.shield_outlined, color: palette.primary),
                 const SizedBox(width: 8),
                 Expanded(
-                  child: Text('Izin yang dibutuhkan', style: textTheme.titleMedium),
+                  child: Text(
+                    'Izin yang dibutuhkan',
+                    style: textTheme.titleMedium,
+                  ),
                 ),
               ],
             ),
@@ -295,7 +291,7 @@ class _BlockerSettingsPageState extends State<BlockerSettingsPage>
                 ? 'Aktif. Gerbang bisa mendeteksi aplikasi yang dibuka.'
                 : 'Belum aktif. Tanpa izin ini gerbang tidak berjalan.',
             actionLabel: 'Buka',
-            onAction: widget.bridge.openAccessibilitySettings,
+            onAction: _bridge.openAccessibilitySettings,
           ),
           const Divider(height: 1, indent: 16, endIndent: 16),
           _permissionTile(
@@ -307,7 +303,7 @@ class _BlockerSettingsPageState extends State<BlockerSettingsPage>
                 : 'Opsional. Gerbang utama memakai overlay aksesibilitas; izin ini '
                       'membantu di Xiaomi/HyperOS.',
             actionLabel: 'Buka',
-            onAction: widget.bridge.openOverlaySettings,
+            onAction: _bridge.openOverlaySettings,
           ),
           const Divider(height: 1, indent: 16, endIndent: 16),
           _permissionTile(
@@ -318,7 +314,7 @@ class _BlockerSettingsPageState extends State<BlockerSettingsPage>
                 ? 'Disarankan agar layanan tidak dimatikan sistem.'
                 : 'Sudah dikecualikan dari optimasi baterai.',
             actionLabel: 'Atur',
-            onAction: widget.bridge.openBatteryOptimizationSettings,
+            onAction: _bridge.openBatteryOptimizationSettings,
           ),
         ],
       ),
@@ -409,8 +405,8 @@ class _BlockerSettingsPageState extends State<BlockerSettingsPage>
   }
 
   Widget _buildAppTile(BlockedAppConfig app) {
-    final deck = widget.store.deckById(app.deckId);
-    final mode = widget.store.schedulerModeFor(app.deckId) == SchedulerMode.fsrs
+    final deck = _store.deckById(app.deckId);
+    final mode = _store.schedulerModeFor(app.deckId) == SchedulerMode.fsrs
         ? 'FSRS'
         : 'Normal';
     return AppCard(
@@ -443,10 +439,7 @@ class _BlockerSettingsPageState extends State<BlockerSettingsPage>
             children: [
               Icon(Icons.info_outline, size: 18, color: palette.textMuted),
               const SizedBox(width: 8),
-              Text(
-                'Cara kerja',
-                style: Theme.of(context).textTheme.titleSmall,
-              ),
+              Text('Cara kerja', style: Theme.of(context).textTheme.titleSmall),
             ],
           ),
           const SizedBox(height: 8),
@@ -469,7 +462,7 @@ class _BlockerSettingsPageState extends State<BlockerSettingsPage>
           SizedBox(
             width: double.infinity,
             child: OutlinedButton.icon(
-              onPressed: widget.bridge.openAppDetails,
+              onPressed: _bridge.openAppDetails,
               icon: const Icon(Icons.phone_android, size: 18),
               label: const Text('Buka info aplikasi (Autostart/izin)'),
             ),
@@ -495,13 +488,11 @@ class _EditorResult {
 
 class _BlockedAppEditor extends StatefulWidget {
   const _BlockedAppEditor({
-    required this.store,
     required this.decks,
     required this.app,
     required this.isNew,
   });
 
-  final StudyStore store;
   final List<StudyDeck> decks;
   final BlockedAppConfig app;
   final bool isNew;
@@ -599,11 +590,15 @@ class _BlockedAppEditorState extends State<_BlockedAppEditor> {
               initialValue: _targetCards,
               decoration: const InputDecoration(labelText: 'Jumlah kartu'),
               items: [
-                for (final value in _intOptions(_targetCards, const [5, 10, 15, 20, 30, 50]))
-                  DropdownMenuItem(
-                    value: value,
-                    child: Text('$value kartu'),
-                  ),
+                for (final value in _intOptions(_targetCards, const [
+                  5,
+                  10,
+                  15,
+                  20,
+                  30,
+                  50,
+                ]))
+                  DropdownMenuItem(value: value, child: Text('$value kartu')),
               ],
               onChanged: (value) =>
                   setState(() => _targetCards = value ?? _targetCards),
@@ -613,11 +608,16 @@ class _BlockedAppEditorState extends State<_BlockedAppEditor> {
               initialValue: _targetMinutes,
               decoration: const InputDecoration(labelText: 'Durasi hafalan'),
               items: [
-                for (final value in _intOptions(_targetMinutes, const [1, 2, 3, 5, 10, 15, 30]))
-                  DropdownMenuItem(
-                    value: value,
-                    child: Text('$value menit'),
-                  ),
+                for (final value in _intOptions(_targetMinutes, const [
+                  1,
+                  2,
+                  3,
+                  5,
+                  10,
+                  15,
+                  30,
+                ]))
+                  DropdownMenuItem(value: value, child: Text('$value menit')),
               ],
               onChanged: (value) =>
                   setState(() => _targetMinutes = value ?? _targetMinutes),
@@ -625,15 +625,17 @@ class _BlockedAppEditorState extends State<_BlockedAppEditor> {
           const SizedBox(height: 12),
           DropdownButtonFormField<int>(
             initialValue: _graceMinutes,
-            decoration: const InputDecoration(
-              labelText: 'Akses setelah lulus',
-            ),
+            decoration: const InputDecoration(labelText: 'Akses setelah lulus'),
             items: [
-              for (final value in _intOptions(_graceMinutes, const [1, 5, 10, 15, 30, 60]))
-                DropdownMenuItem(
-                  value: value,
-                  child: Text('$value menit'),
-                ),
+              for (final value in _intOptions(_graceMinutes, const [
+                1,
+                5,
+                10,
+                15,
+                30,
+                60,
+              ]))
+                DropdownMenuItem(value: value, child: Text('$value menit')),
             ],
             onChanged: (value) =>
                 setState(() => _graceMinutes = value ?? _graceMinutes),
@@ -650,10 +652,8 @@ class _BlockedAppEditorState extends State<_BlockedAppEditor> {
             children: [
               if (!widget.isNew)
                 TextButton(
-                  onPressed: () => Navigator.pop(
-                    context,
-                    const _EditorResult.delete(),
-                  ),
+                  onPressed: () =>
+                      Navigator.pop(context, const _EditorResult.delete()),
                   style: TextButton.styleFrom(foregroundColor: palette.danger),
                   child: const Text('Hapus'),
                 ),

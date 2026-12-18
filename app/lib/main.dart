@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 
 import 'core/navigation/app_router.dart';
 import 'core/theme/app_theme.dart';
@@ -57,10 +58,7 @@ class _BootstrapAppState extends State<BootstrapApp> {
     return const MaterialApp(
       debugShowCheckedModeBanner: false,
       title: 'RiLearn',
-      home: Scaffold(
-        backgroundColor: Colors.black,
-        body: SizedBox.expand(),
-      ),
+      home: Scaffold(backgroundColor: Colors.black, body: SizedBox.expand()),
     );
   }
 }
@@ -87,11 +85,6 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
   late final StudyStore _store = widget.store ?? StudyStore();
   late final BlockerBridge _blockerBridge =
       widget.blockerBridge ?? MethodChannelBlockerBridge();
-  late final ThemeController _themeController = ThemeController(
-    mode: _store.settings.theme == models.AppTheme.dark
-        ? ThemeMode.dark
-        : ThemeMode.light,
-  );
 
   @override
   void initState() {
@@ -121,32 +114,42 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
-    _themeController.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    return AnimatedBuilder(
-      animation: _themeController,
-      builder: (context, child) => MaterialApp(
-        title: 'RiLearn',
-        theme: AppTheme.light(),
-        darkTheme: AppTheme.dark(),
-        themeMode: _themeController.mode,
-        themeAnimationDuration: const Duration(milliseconds: 250),
-        themeAnimationCurve: Curves.easeOutCubic,
-        initialRoute:
-            _onboardingRepository.isCompleted ||
-                _store.settings.nickname != null
-            ? AppRoutes.dashboard
-            : AppRoutes.onboarding,
-        onGenerateRoute: (settings) => AppRouter.onGenerateRoute(
-          settings,
-          _onboardingRepository,
-          _themeController,
-          _store,
+    return MultiProvider(
+      providers: [
+        ChangeNotifierProvider<StudyStore>.value(value: _store),
+        ChangeNotifierProvider<ThemeController>(
+          create: (_) => ThemeController(
+            mode: _store.settings.theme == models.AppTheme.dark
+                ? ThemeMode.dark
+                : ThemeMode.light,
+          ),
         ),
+        Provider<OnboardingRepository>.value(value: _onboardingRepository),
+        Provider<BlockerBridge>.value(value: _blockerBridge),
+      ],
+      child: Builder(
+        builder: (context) {
+          final themeController = context.watch<ThemeController>();
+          return MaterialApp(
+            title: 'RiLearn',
+            theme: AppTheme.light(),
+            darkTheme: AppTheme.dark(),
+            themeMode: themeController.mode,
+            themeAnimationDuration: const Duration(milliseconds: 250),
+            themeAnimationCurve: Curves.easeOutCubic,
+            initialRoute:
+                _onboardingRepository.isCompleted ||
+                    _store.settings.nickname != null
+                ? AppRoutes.dashboard
+                : AppRoutes.onboarding,
+            onGenerateRoute: (settings) => AppRouter.onGenerateRoute(settings),
+          );
+        },
       ),
     );
   }

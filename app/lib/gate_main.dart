@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 
 import 'core/theme/app_theme.dart';
 import 'data/repositories/study_store.dart';
@@ -84,10 +85,9 @@ class _GateBootstrapState extends State<GateBootstrap> {
                 ),
               ),
             )
-          : GatePage(
-              store: store,
-              config: config,
-              bridge: _bridge,
+          : ChangeNotifierProvider<StudyStore>.value(
+              value: store,
+              child: GatePage(config: config, bridge: _bridge),
             ),
     );
   }
