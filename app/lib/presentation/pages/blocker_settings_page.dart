@@ -1,8 +1,11 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../core/theme/app_theme.dart';
 import '../../core/widgets/app_card.dart';
+import '../../core/widgets/app_loading.dart';
 import '../../data/repositories/study_store.dart';
 import '../../data/services/blocker_bridge.dart';
 import '../../domain/models/blocker_models.dart';
@@ -22,6 +25,7 @@ class _BlockerSettingsPageState extends State<BlockerSettingsPage>
   List<BlockedAppConfig> _apps = [];
   bool _loading = true;
   bool _saving = false;
+  String? _error;
 
   StudyStore get _store => context.read<StudyStore>();
   BlockerBridge get _bridge => context.read<BlockerBridge>();
@@ -46,62 +50,209 @@ class _BlockerSettingsPageState extends State<BlockerSettingsPage>
     }
   }
 
-  Future<void> _load() async {
-    final status = await _bridge.status();
-    final apps = await _bridge.getBlockedApps();
-    if (!mounted) return;
-    setState(() {
-      _status = status;
-      _apps = apps;
-      _loading = false;
-    });
-  }
-
-  Future<void> _refreshStatus() async {
-    final status = await _bridge.status();
-    if (!mounted) return;
-    setState(() => _status = status);
-  }
-
-  Future<void> _saveApps() async {
-    setState(() => _saving = true);
-    await _bridge.setBlockedApps(_apps);
-    if (_apps.any((app) => app.enabled) &&
-        !(_status?.blockerEnabled ?? false)) {
-      await _bridge.setEnabled(true);
+  String _friendlyError(Object error) {
+    if (error is BlockerException) return error.toString();
+    if (error is TimeoutException) {
+      return 'Memuat data terlalu lama. Coba lagi.';
     }
-    if (!mounted) return;
-    setState(() => _saving = false);
-    await _load();
+    return 'Terjadi kendala saat menghubungi layanan gerbang.';
   }
 
-  Future<void> _toggleEnabled(bool value) async {
-    setState(() {
-      final current = _status!;
-      _status = BlockerStatus(
+  void _showSnack(String message) {
+    if (!mounted) return;
+    final messenger = ScaffoldMessenger.of(context);
+    messenger.hideCurrentSnackBar();
+    messenger.showSnackBar(SnackBar(content: Text(message)));
+  }
+
+  BlockerStatus _copyStatus(BlockerStatus current, {bool? enabled}) =>
+      BlockerStatus(
         supported: current.supported,
-        blockerEnabled: value,
+        blockerEnabled: enabled ?? current.blockerEnabled,
         accessibilityEnabled: current.accessibilityEnabled,
         batteryOptimized: current.batteryOptimized,
         pendingDeltaCount: current.pendingDeltaCount,
         overlayGranted: current.overlayGranted,
       );
+
+  Future<void> _load() async {
+    setState(() {
+      _loading = true;
+      _error = null;
     });
-    await _bridge.setEnabled(value);
-    await _refreshStatus();
+    try {
+      final results = await Future.wait<dynamic>([
+        _bridge.status(),
+        _bridge.getBlockedApps(),
+      ]).timeout(const Duration(seconds: 10));
+      if (!mounted) return;
+      setState(() {
+        _status = results[0] as BlockerStatus;
+        _apps = (results[1] as List).cast<BlockedAppConfig>();
+        _loading = false;
+      });
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _loading = false;
+        _error = _friendlyError(error);
+      });
+    }
+  }
+
+  Future<void> _refreshStatus() async {
+    try {
+      final status = await _bridge.status();
+      if (!mounted) return;
+      setState(() => _status = status);
+    } catch (_) {
+      if (!mounted) return;
+      _showSnack('Gagal memperbarui status izin. Coba lagi.');
+    }
+  }
+
+  Future<bool> _persistApps(
+    List<BlockedAppConfig> next, {
+    required List<BlockedAppConfig> previous,
+  }) async {
+    if (_saving) return false;
+    setState(() {
+      _saving = true;
+      _apps = next;
+    });
+    try {
+      await _bridge.setBlockedApps(next);
+    } catch (error) {
+      if (!mounted) return false;
+      setState(() {
+        _saving = false;
+        _apps = previous;
+      });
+      _showSnack('Gagal menyimpan perubahan. ${_friendlyError(error)}');
+      return false;
+    }
+
+    var enableNotice = false;
+    final status = _status;
+    if (next.any((app) => app.enabled) &&
+        !(status?.blockerEnabled ?? false)) {
+      if (status?.accessibilityEnabled ?? false) {
+        try {
+          await _bridge.setEnabled(true);
+        } catch (_) {
+          enableNotice = true;
+        }
+      } else {
+        enableNotice = true;
+      }
+    }
+
+    BlockerStatus? refreshed;
+    try {
+      refreshed = await _bridge.status();
+    } catch (_) {
+      refreshed = null;
+    }
+    if (!mounted) return false;
+    setState(() {
+      _saving = false;
+      if (refreshed != null) _status = refreshed;
+    });
+    if (enableNotice) {
+      _showSnack(
+        status?.accessibilityEnabled ?? false
+            ? 'Aplikasi tersimpan, tetapi gerbang gagal diaktifkan.'
+            : 'Aplikasi tersimpan. Aktifkan izin aksesibilitas lalu nyalakan gerbang.',
+      );
+    }
+    return true;
+  }
+
+  Future<void> _toggleEnabled(bool value) async {
+    final current = _status;
+    if (current == null || _saving) return;
+    if (value && !current.accessibilityEnabled) {
+      await _showAccessibilityGuide();
+      return;
+    }
+    setState(() {
+      _saving = true;
+      _status = _copyStatus(current, enabled: value);
+    });
+    try {
+      await _bridge.setEnabled(value);
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _saving = false;
+        _status = current;
+      });
+      _showSnack('Gagal mengubah status gerbang. ${_friendlyError(error)}');
+      return;
+    }
+    BlockerStatus? refreshed;
+    try {
+      refreshed = await _bridge.status();
+    } catch (_) {
+      refreshed = null;
+    }
+    if (!mounted) return;
+    setState(() {
+      _saving = false;
+      _status = refreshed ?? _copyStatus(current, enabled: value);
+    });
+  }
+
+  Future<void> _showAccessibilityGuide() async {
+    final openSettings = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Izin aksesibilitas belum aktif'),
+        content: const Text(
+          'Gerbang Hafalan membutuhkan izin Layanan aksesibilitas untuk '
+          'mendeteksi aplikasi yang dibuka. Aktifkan izinnya terlebih dahulu, '
+          'lalu kembali ke halaman ini.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Batal'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Buka setelan'),
+          ),
+        ],
+      ),
+    );
+    if (openSettings != true) return;
+    await _runAction(
+      _bridge.openAccessibilitySettings,
+      'Gagal membuka setelan aksesibilitas.',
+    );
+  }
+
+  Future<void> _runAction(
+    Future<void> Function() action,
+    String failureMessage,
+  ) async {
+    try {
+      await action();
+    } catch (error) {
+      _showSnack('$failureMessage ${_friendlyError(error)}');
+    }
   }
 
   Future<void> _toggleApp(BlockedAppConfig app, bool value) async {
-    setState(() {
-      _apps = [
-        for (final item in _apps)
-          if (item.packageName == app.packageName)
-            item.copyWith(enabled: value)
-          else
-            item,
-      ];
-    });
-    await _saveApps();
+    final previous = _apps;
+    final next = [
+      for (final item in _apps)
+        if (item.packageName == app.packageName)
+          item.copyWith(enabled: value)
+        else
+          item,
+    ];
+    await _persistApps(next, previous: previous);
   }
 
   Future<void> _addApp() async {
@@ -116,9 +267,7 @@ class _BlockerSettingsPageState extends State<BlockerSettingsPage>
     if (selected == null || !mounted) return;
     final decks = _store.visibleDecks;
     if (decks.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Belum ada deck untuk dipakai.')),
-      );
+      _showSnack('Belum ada deck untuk dipakai.');
       return;
     }
     final result = await _showEditor(
@@ -130,31 +279,33 @@ class _BlockerSettingsPageState extends State<BlockerSettingsPage>
       isNew: true,
     );
     if (result?.config == null || !mounted) return;
-    setState(() => _apps = [..._apps, result!.config!]);
-    await _saveApps();
+    final previous = _apps;
+    await _persistApps(
+      [..._apps, result!.config!],
+      previous: previous,
+    );
   }
 
   Future<void> _editApp(BlockedAppConfig app) async {
     final result = await _showEditor(app, isNew: false);
     if (result == null || !mounted) return;
+    final previous = _apps;
     if (result.deleted) {
-      setState(() {
-        _apps = _apps
-            .where((item) => item.packageName != app.packageName)
-            .toList();
-      });
-      await _saveApps();
+      await _persistApps(
+        _apps.where((item) => item.packageName != app.packageName).toList(),
+        previous: previous,
+      );
       return;
     }
     final config = result.config;
     if (config == null) return;
-    setState(() {
-      _apps = [
+    await _persistApps(
+      [
         for (final item in _apps)
           if (item.packageName == app.packageName) config else item,
-      ];
-    });
-    await _saveApps();
+      ],
+      previous: previous,
+    );
   }
 
   Future<_EditorResult?> _showEditor(
@@ -175,8 +326,16 @@ class _BlockerSettingsPageState extends State<BlockerSettingsPage>
     final status = _status;
     return Scaffold(
       appBar: AppBar(title: const Text('Gerbang Hafalan')),
-      body: _loading || status == null
-          ? const Center(child: CircularProgressIndicator())
+      body: _loading
+          ? _buildLoadingSkeleton()
+          : _error != null && status == null
+          ? AppErrorState(
+              title: 'Gagal memuat gerbang',
+              message: _error!,
+              onRetry: _load,
+            )
+          : status == null
+          ? _buildLoadingSkeleton()
           : !status.supported
           ? _buildUnsupported()
           : Stack(
@@ -206,6 +365,59 @@ class _BlockerSettingsPageState extends State<BlockerSettingsPage>
                   ),
               ],
             ),
+    );
+  }
+
+  Widget _buildLoadingSkeleton() {
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+      children: [
+        AppCard(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const SkeletonBox(width: 140, height: 18),
+              const SizedBox(height: 16),
+              for (var i = 0; i < 3; i++) ...[
+                Row(
+                  children: [
+                    const SkeletonBox(width: 28, height: 28, radius: 14),
+                    const SizedBox(width: 12),
+                    const Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          SkeletonBox(widthFactor: 0.55, height: 14),
+                          SizedBox(height: 8),
+                          SkeletonBox(widthFactor: 0.85, height: 11),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+                if (i < 2) const SizedBox(height: 16),
+              ],
+            ],
+          ),
+        ),
+        const SizedBox(height: 12),
+        AppCard(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: const [
+              SkeletonBox(widthFactor: 0.65, height: 16),
+              SizedBox(height: 10),
+              SkeletonBox(widthFactor: 0.9, height: 12),
+              SizedBox(height: 16),
+              SkeletonBox(widthFactor: 0.45, height: 18),
+              SizedBox(height: 16),
+              SkeletonBox(height: 48, radius: 24),
+            ],
+          ),
+        ),
+      ],
     );
   }
 
@@ -291,7 +503,10 @@ class _BlockerSettingsPageState extends State<BlockerSettingsPage>
                 ? 'Aktif. Gerbang bisa mendeteksi aplikasi yang dibuka.'
                 : 'Belum aktif. Tanpa izin ini gerbang tidak berjalan.',
             actionLabel: 'Buka',
-            onAction: _bridge.openAccessibilitySettings,
+            onAction: () => _runAction(
+              _bridge.openAccessibilitySettings,
+              'Gagal membuka setelan aksesibilitas.',
+            ),
           ),
           const Divider(height: 1, indent: 16, endIndent: 16),
           _permissionTile(
@@ -303,7 +518,10 @@ class _BlockerSettingsPageState extends State<BlockerSettingsPage>
                 : 'Opsional. Gerbang utama memakai overlay aksesibilitas; izin ini '
                       'membantu di Xiaomi/HyperOS.',
             actionLabel: 'Buka',
-            onAction: _bridge.openOverlaySettings,
+            onAction: () => _runAction(
+              _bridge.openOverlaySettings,
+              'Gagal membuka setelan overlay.',
+            ),
           ),
           const Divider(height: 1, indent: 16, endIndent: 16),
           _permissionTile(
@@ -314,7 +532,10 @@ class _BlockerSettingsPageState extends State<BlockerSettingsPage>
                 ? 'Disarankan agar layanan tidak dimatikan sistem.'
                 : 'Sudah dikecualikan dari optimasi baterai.',
             actionLabel: 'Atur',
-            onAction: _bridge.openBatteryOptimizationSettings,
+            onAction: () => _runAction(
+              _bridge.openBatteryOptimizationSettings,
+              'Gagal membuka setelan baterai.',
+            ),
           ),
         ],
       ),
@@ -354,7 +575,7 @@ class _BlockerSettingsPageState extends State<BlockerSettingsPage>
           style: TextStyle(color: palette.textSecondary, fontSize: 12),
         ),
         value: status.blockerEnabled,
-        onChanged: _toggleEnabled,
+        onChanged: _saving ? null : _toggleEnabled,
       ),
     );
   }
@@ -395,7 +616,7 @@ class _BlockerSettingsPageState extends State<BlockerSettingsPage>
         SizedBox(
           width: double.infinity,
           child: FilledButton.icon(
-            onPressed: _addApp,
+            onPressed: _saving ? null : _addApp,
             icon: const Icon(Icons.add),
             label: const Text('Tambah aplikasi'),
           ),
@@ -421,7 +642,7 @@ class _BlockerSettingsPageState extends State<BlockerSettingsPage>
         isThreeLine: true,
         trailing: Switch(
           value: app.enabled,
-          onChanged: (value) => _toggleApp(app, value),
+          onChanged: _saving ? null : (value) => _toggleApp(app, value),
         ),
         onTap: () => _editApp(app),
       ),
@@ -462,7 +683,10 @@ class _BlockerSettingsPageState extends State<BlockerSettingsPage>
           SizedBox(
             width: double.infinity,
             child: OutlinedButton.icon(
-              onPressed: _bridge.openAppDetails,
+              onPressed: () => _runAction(
+                _bridge.openAppDetails,
+                'Gagal membuka info aplikasi.',
+              ),
               icon: const Icon(Icons.phone_android, size: 18),
               label: const Text('Buka info aplikasi (Autostart/izin)'),
             ),

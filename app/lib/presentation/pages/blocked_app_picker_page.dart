@@ -1,7 +1,10 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../../core/theme/app_theme.dart';
 import '../../core/widgets/app_card.dart';
+import '../../core/widgets/app_loading.dart';
 import '../../data/services/blocker_bridge.dart';
 import '../../domain/models/blocker_models.dart';
 
@@ -23,6 +26,7 @@ class _BlockedAppPickerPageState extends State<BlockedAppPickerPage> {
   final TextEditingController _search = TextEditingController();
   List<InstalledApp> _apps = [];
   bool _loading = true;
+  String? _error;
   String _query = '';
 
   @override
@@ -38,12 +42,30 @@ class _BlockedAppPickerPageState extends State<BlockedAppPickerPage> {
   }
 
   Future<void> _load() async {
-    final apps = await widget.bridge.listLaunchableApps();
-    if (!mounted) return;
     setState(() {
-      _apps = apps;
-      _loading = false;
+      _loading = true;
+      _error = null;
     });
+    try {
+      final apps = await widget.bridge
+          .listLaunchableApps()
+          .timeout(const Duration(seconds: 10));
+      if (!mounted) return;
+      setState(() {
+        _apps = apps;
+        _loading = false;
+      });
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _loading = false;
+        _error = error is BlockerException
+            ? error.toString()
+            : error is TimeoutException
+            ? 'Memuat aplikasi terlalu lama. Coba lagi.'
+            : 'Gagal membaca daftar aplikasi yang terpasang.';
+      });
+    }
   }
 
   List<InstalledApp> get _filtered {
@@ -76,7 +98,13 @@ class _BlockedAppPickerPageState extends State<BlockedAppPickerPage> {
           ),
           Expanded(
             child: _loading
-                ? const Center(child: CircularProgressIndicator())
+                ? _buildSkeleton()
+                : _error != null
+                ? AppErrorState(
+                    title: 'Gagal memuat aplikasi',
+                    message: _error!,
+                    onRetry: _load,
+                  )
                 : _filtered.isEmpty
                 ? Center(
                     child: Text(
@@ -113,6 +141,33 @@ class _BlockedAppPickerPageState extends State<BlockedAppPickerPage> {
                   ),
           ),
         ],
+      ),
+    );
+  }
+
+  Widget _buildSkeleton() {
+    return ListView.separated(
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+      itemCount: 6,
+      separatorBuilder: (_, _) => const SizedBox(height: 8),
+      itemBuilder: (context, index) => const AppCard(
+        padding: EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+        child: Row(
+          children: [
+            SkeletonBox(width: 40, height: 40, radius: 20),
+            SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  SkeletonBox(widthFactor: 0.5, height: 14),
+                  SizedBox(height: 8),
+                  SkeletonBox(widthFactor: 0.8, height: 11),
+                ],
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

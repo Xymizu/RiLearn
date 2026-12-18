@@ -1,9 +1,25 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
 import '../../domain/models/blocker_models.dart';
+
+class BlockerException implements Exception {
+  const BlockerException(this.method, this.code, [this.message]);
+
+  final String method;
+  final String code;
+  final String? message;
+
+  @override
+  String toString() {
+    final detail = message;
+    if (detail != null && detail.trim().isNotEmpty) return detail;
+    return 'Panggilan $method gagal ($code).';
+  }
+}
 
 abstract interface class BlockerBridge {
   Future<bool> isSupported();
@@ -21,22 +37,37 @@ abstract interface class BlockerBridge {
 }
 
 class MethodChannelBlockerBridge implements BlockerBridge {
-  MethodChannelBlockerBridge({MethodChannel? channel})
-    : _channel = channel ?? const MethodChannel('rilearn/blocker');
+  MethodChannelBlockerBridge({
+    MethodChannel? channel,
+    this.timeout = const Duration(seconds: 6),
+    bool? supportedOverride,
+  }) : _channel = channel ?? const MethodChannel('rilearn/blocker'),
+       _supportedOverride = supportedOverride;
 
   final MethodChannel _channel;
+  final Duration timeout;
+  final bool? _supportedOverride;
 
   bool get _supported =>
-      !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
+      _supportedOverride ??
+      (!kIsWeb && defaultTargetPlatform == TargetPlatform.android);
 
   Future<dynamic> _invoke(String method, [dynamic arguments]) async {
     if (!_supported) return null;
     try {
-      return await _channel.invokeMethod<dynamic>(method, arguments);
+      return await _channel
+          .invokeMethod<dynamic>(method, arguments)
+          .timeout(timeout);
     } on MissingPluginException {
       return null;
-    } on PlatformException {
-      return null;
+    } on PlatformException catch (error) {
+      throw BlockerException(method, error.code, error.message);
+    } on TimeoutException {
+      throw BlockerException(
+        method,
+        'timeout',
+        'Panggilan $method terlalu lama. Coba lagi.',
+      );
     }
   }
 
@@ -123,64 +154,67 @@ abstract interface class GateBridge {
 }
 
 class MethodChannelGateBridge implements GateBridge {
-  MethodChannelGateBridge({MethodChannel? channel})
-    : _channel = channel ?? const MethodChannel('rilearn/blocker/gate');
+  MethodChannelGateBridge({
+    MethodChannel? channel,
+    this.timeout = const Duration(seconds: 6),
+    bool? supportedOverride,
+  }) : _channel = channel ?? const MethodChannel('rilearn/blocker/gate'),
+       _supportedOverride = supportedOverride;
 
   final MethodChannel _channel;
+  final Duration timeout;
+  final bool? _supportedOverride;
 
   bool get _supported =>
-      !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
+      _supportedOverride ??
+      (!kIsWeb && defaultTargetPlatform == TargetPlatform.android);
+
+  void setSessionHandler(Future<dynamic> Function(MethodCall call)? handler) {
+    _channel.setMethodCallHandler(handler);
+  }
+
+  Future<dynamic> _invoke(String method, [dynamic arguments]) async {
+    if (!_supported) return null;
+    try {
+      return await _channel
+          .invokeMethod<dynamic>(method, arguments)
+          .timeout(timeout);
+    } on MissingPluginException {
+      return null;
+    } on PlatformException catch (error) {
+      throw BlockerException(method, error.code, error.message);
+    } on TimeoutException {
+      throw BlockerException(
+        method,
+        'timeout',
+        'Panggilan $method terlalu lama. Coba lagi.',
+      );
+    }
+  }
 
   @override
   Future<GateLaunchConfig?> config() async {
-    if (!_supported) return null;
-    try {
-      final raw = await _channel.invokeMethod<dynamic>('getConfig');
-      if (raw is Map) return GateLaunchConfig.fromMap(raw);
-    } on MissingPluginException {
-      return null;
-    } on PlatformException {
-      return null;
-    }
+    final raw = await _invoke('getConfig');
+    if (raw is Map) return GateLaunchConfig.fromMap(raw);
     return null;
   }
 
   @override
   Future<void> recordDelta(GateProgressDelta delta) async {
-    if (!_supported) return;
-    try {
-      await _channel.invokeMethod<dynamic>(
-        'recordDelta',
-        jsonEncode(delta.toMap()),
-      );
-    } on MissingPluginException {
-      return;
-    } on PlatformException {
-      return;
-    }
+    await _invoke('recordDelta', jsonEncode(delta.toMap()));
   }
 
   @override
   Future<void> passGate() async {
-    if (!_supported) return;
-    try {
-      await _channel.invokeMethod<dynamic>('passGate');
-    } on MissingPluginException {
-      return;
-    } on PlatformException {
-      return;
-    }
+    await _invoke('passGate');
   }
 
   @override
   Future<void> giveUp() async {
-    if (!_supported) return;
-    try {
-      await _channel.invokeMethod<dynamic>('giveUp');
-    } on MissingPluginException {
-      return;
-    } on PlatformException {
-      return;
-    }
+    await _invoke('giveUp');
+  }
+
+  Future<void> notifySessionShown() async {
+    await _invoke('gateShown');
   }
 }
