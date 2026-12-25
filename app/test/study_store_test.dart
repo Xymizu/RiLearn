@@ -373,4 +373,88 @@ void main() {
 
     expect(store.groups.single.deckIds, ['kotoba-n5']);
   });
+
+  test('load memakai backup saat file utama rusak', () async {
+    final file = File('${Directory.systemTemp.path}/jpnarabu-corrupt-test.json');
+    addTearDown(() async {
+      for (final path in [
+        file.path,
+        '${file.path}.bak',
+        '${file.path}.corrupt',
+      ]) {
+        final item = File(path);
+        if (await item.exists()) await item.delete();
+      }
+    });
+    final store = StudyStore(storageFile: file)
+      ..settings.nickname = 'versi-lama'
+      ..settings.dailyTarget = 7;
+    await store.load();
+    await store.save();
+    store.settings.nickname = 'versi-baru';
+    await store.save();
+    await file.writeAsString('{rusak');
+
+    final restored = StudyStore(storageFile: file);
+    await restored.load();
+
+    expect(restored.settings.nickname, 'versi-lama');
+    expect(restored.settings.dailyTarget, 7);
+    expect(await File('${file.path}.corrupt').exists(), isTrue);
+  });
+
+  test('load memakai backup saat field file utama rusak', () async {
+    final file = File(
+      '${Directory.systemTemp.path}/jpnarabu-badfield-test.json',
+    );
+    addTearDown(() async {
+      for (final path in [
+        file.path,
+        '${file.path}.bak',
+        '${file.path}.corrupt',
+      ]) {
+        final item = File(path);
+        if (await item.exists()) await item.delete();
+      }
+    });
+    final store = StudyStore(storageFile: file)
+      ..settings.nickname = 'aman'
+      ..settings.dailyTarget = 5;
+    await store.load();
+    await store.save();
+    store.settings.nickname = 'baru';
+    await store.save();
+    await file.writeAsString('{"settings": "bukan map"}');
+
+    final restored = StudyStore(storageFile: file);
+    await restored.load();
+
+    expect(restored.settings.nickname, 'aman');
+    expect(restored.settings.dailyTarget, 5);
+  });
+
+  test('save bersamaan tetap menghasilkan file JSON valid', () async {
+    final file = File('${Directory.systemTemp.path}/jpnarabu-race-test.json');
+    addTearDown(() async {
+      for (final path in [file.path, '${file.path}.bak']) {
+        final item = File(path);
+        if (await item.exists()) await item.delete();
+      }
+    });
+    final store = StudyStore(storageFile: file)
+      ..settings.nickname = 'awal'
+      ..settings.dailyTarget = 3;
+    await store.load();
+    final saves = <Future<void>>[];
+    for (var i = 0; i < 20; i++) {
+      store.settings.nickname = 'nama-$i';
+      saves.add(store.save());
+    }
+    await Future.wait(saves);
+
+    final restored = StudyStore(storageFile: file);
+    await restored.load();
+    expect(restored.cards, isNotEmpty);
+    expect(restored.settings.nickname, 'nama-19');
+  });
 }

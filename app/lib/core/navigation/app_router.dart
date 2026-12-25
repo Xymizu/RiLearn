@@ -5,7 +5,6 @@ import '../../data/repositories/onboarding_repository.dart';
 import '../../data/repositories/study_store.dart';
 import '../../domain/models/card_models.dart';
 import '../../presentation/pages/backup_restore_page.dart';
-import '../../presentation/pages/blocker_settings_page.dart';
 import '../../presentation/pages/card_editor_page.dart';
 import '../../presentation/pages/dashboard_page.dart';
 import '../../presentation/pages/deck_editor_page.dart';
@@ -34,7 +33,6 @@ abstract final class AppRoutes {
   static const groupEditor = '/group-editor';
   static const groupDetail = '/group-detail';
   static const deckPicker = '/deck-picker';
-  static const blocker = '/blocker';
 }
 
 abstract final class AppRouter {
@@ -77,7 +75,6 @@ abstract final class AppRouter {
       AppRoutes.deckPicker => (_) => DeckPickerPage(
         groupId: (settings.arguments as Map?)?['groupId'] as String?,
       ),
-      AppRoutes.blocker => (_) => const BlockerSettingsPage(),
       _ => (_) => const PlaceholderPage(
         title: 'Halaman tidak ditemukan',
         description: 'Rute yang diminta tidak tersedia.',

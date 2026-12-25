@@ -7,18 +7,14 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:path_provider/path_provider.dart';
 
-import '../../domain/models/blocker_models.dart';
 import '../../domain/models/card_models.dart';
 import '../services/fsrs_scheduler_service.dart';
 import '../sources/csv_card_loader.dart';
 
-typedef GateDeltaSink = void Function(GateProgressDelta delta);
-
 class StudyStore extends ChangeNotifier {
-  StudyStore({this.storageFile, this.gateDeltaSink});
+  StudyStore({this.storageFile});
 
   final File? storageFile;
-  GateDeltaSink? gateDeltaSink;
   List<StudyCard> cards = [];
   final Map<String, CardProgress> progress = {};
   UserSettings settings = UserSettings();
@@ -36,6 +32,8 @@ class StudyStore extends ChangeNotifier {
 
   final Map<String, List<StudyCard>> _deckCardsCache = {};
   Timer? _saveTimer;
+  Future<void>? _saveQueue;
+  int _saveSequence = 0;
 
   static const List<StudyDeck> _builtInDecks = [
     StudyDeck(
@@ -234,60 +232,123 @@ class StudyStore extends ChangeNotifier {
     ];
   }
 
-  Future<void> load() async {
-    final base = await _parseBuiltInCards();
+  Future<Map<String, dynamic>?> _readSavedData(File file) async {
+    if (!await file.exists()) return null;
+    try {
+      final decoded = jsonDecode(await file.readAsString());
+      if (decoded is Map<String, dynamic>) return decoded;
+      if (decoded is Map) return Map<String, dynamic>.from(decoded);
+    } catch (_) {
+      // File rusak ditangani oleh pemanggil (pakai backup atau mulai bersih).
+    }
+    return null;
+  }
+
+  void _resetLoadedCollections() {
     customDecks.clear();
     customCards.clear();
     cardOverrides.clear();
     deletedBuiltInCardIds.clear();
     hiddenDeckIds.clear();
     groups.clear();
-    final file = await _file();
-    if (await file.exists()) {
-      final data =
-          jsonDecode(await file.readAsString()) as Map<String, dynamic>;
-      customDecks.addAll(_objectList(data['customDecks'], StudyDeck.fromJson));
-      customCards.addAll(_objectList(data['customCards'], StudyCard.fromJson));
-      for (final card in _objectList(
-        data['cardOverrides'],
-        StudyCard.fromJson,
-      )) {
-        cardOverrides[card.id] = card;
-      }
-      deletedBuiltInCardIds.addAll(_stringList(data['deletedCardIds']));
-      hiddenDeckIds.addAll(_stringList(data['hiddenDeckIds']));
-      groups.addAll(_objectList(data['groups'], StudyGroup.fromJson));
-      settings = UserSettings.fromJson(
-        data['settings'] as Map<String, dynamic>,
+  }
+
+  void _resetPersistedState() {
+    _resetLoadedCollections();
+    progress.clear();
+    history.clear();
+    settings = UserSettings();
+    streak = Streak();
+    lastBackupAt = null;
+  }
+
+  void _applySavedData(Map<String, dynamic> data) {
+    customDecks.addAll(_objectList(data['customDecks'], StudyDeck.fromJson));
+    customCards.addAll(_objectList(data['customCards'], StudyCard.fromJson));
+    for (final card in _objectList(
+      data['cardOverrides'],
+      StudyCard.fromJson,
+    )) {
+      cardOverrides[card.id] = card;
+    }
+    deletedBuiltInCardIds.addAll(_stringList(data['deletedCardIds']));
+    hiddenDeckIds.addAll(_stringList(data['hiddenDeckIds']));
+    groups.addAll(_objectList(data['groups'], StudyGroup.fromJson));
+    settings = UserSettings.fromJson(
+      data['settings'] as Map<String, dynamic>,
+    );
+    streak = Streak.fromJson(data['streak'] as Map<String, dynamic>);
+    progress
+      ..clear()
+      ..addEntries(
+        (data['progress'] as List<dynamic>)
+            .map(
+              (item) => CardProgress.fromJson(item as Map<String, dynamic>),
+            )
+            .map((item) => MapEntry(item.cardId, item)),
       );
-      streak = Streak.fromJson(data['streak'] as Map<String, dynamic>);
-      progress
-        ..clear()
-        ..addEntries(
-          (data['progress'] as List<dynamic>)
-              .map(
-                (item) => CardProgress.fromJson(item as Map<String, dynamic>),
-              )
-              .map((item) => MapEntry(item.cardId, item)),
-        );
-      history
-        ..clear()
-        ..addAll(
-          (data['history'] as List<dynamic>).map(
-            (item) => DailyLog.fromJson(item as Map<String, dynamic>),
-          ),
-        );
-      lastBackupAt = data['lastBackupAt'] == null
-          ? null
-          : DateTime.parse(data['lastBackupAt'] as String);
+    history
+      ..clear()
+      ..addAll(
+        (data['history'] as List<dynamic>).map(
+          (item) => DailyLog.fromJson(item as Map<String, dynamic>),
+        ),
+      );
+    lastBackupAt = data['lastBackupAt'] == null
+        ? null
+        : DateTime.parse(data['lastBackupAt'] as String);
+  }
+
+  bool _tryApplySavedData(Map<String, dynamic>? data) {
+    if (data == null) return false;
+    try {
+      _resetPersistedState();
+      _applySavedData(data);
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<void> load() async {
+    final base = await _parseBuiltInCards();
+    _resetLoadedCollections();
+    final file = await _file();
+    final backup = File('${file.path}.bak');
+    final primary = await _readSavedData(file);
+    var applied = _tryApplySavedData(primary);
+    if (!applied && await file.exists()) {
+      final backupData = await _readSavedData(backup);
+      applied = _tryApplySavedData(backupData);
+      try {
+        await file.rename('${file.path}.corrupt');
+      } catch (_) {
+        // Biarkan file rusak bila gagal dipindahkan; save berikutnya menimpa.
+      }
+      if (applied) {
+        try {
+          await backup.copy(file.path);
+        } catch (_) {
+          // Backup tetap dipakai bila pemulihan salinan gagal.
+        }
+      }
     }
     _rebuildCards(base);
     notifyListeners();
   }
 
-  Future<void> save() async {
+  Future<void> save() {
+    final previous = _saveQueue;
+    final run = previous == null
+        ? _writeSnapshot()
+        : previous.then((_) => _writeSnapshot());
+    _saveQueue = run.then((_) {}, onError: (_) {});
+    return run;
+  }
+
+  Future<void> _writeSnapshot() async {
     final file = await _file();
-    final temp = File('${file.path}.tmp');
+    final temp = File('${file.path}.${++_saveSequence}.tmp');
     await temp.writeAsString(
       jsonEncode({
         'settings': settings.toJson(),
@@ -304,8 +365,21 @@ class StudyStore extends ChangeNotifier {
         'hiddenDeckIds': hiddenDeckIds.toList(),
         'groups': groups.map((item) => item.toJson()).toList(),
       }),
+      flush: true,
     );
-    await temp.rename(file.path);
+    if (await file.exists()) {
+      try {
+        await file.copy('${file.path}.bak');
+      } catch (_) {
+        // Backup bersifat cadangan; kegagalannya tidak boleh menggagalkan save.
+      }
+    }
+    try {
+      await temp.rename(file.path);
+    } catch (_) {
+      if (await temp.exists()) await temp.delete();
+      rethrow;
+    }
   }
 
   void requestSave() {
@@ -653,22 +727,7 @@ class StudyStore extends ChangeNotifier {
     final reviewedAt = DateTime.now();
     item.timesSeen++;
     item.lastSeen = reviewedAt;
-    final sink = gateDeltaSink;
-    if (sink != null) {
-      sink(
-        GateProgressDelta(
-          id: _newId('delta'),
-          cardId: card.id,
-          deckId: card.resolvedDeckId,
-          mode: SchedulerMode.manual,
-          memorized: item.memorized,
-          difficult: item.difficult,
-          reviewedAt: reviewedAt,
-        ),
-      );
-    } else {
-      _recordActivity(cards: 1);
-    }
+    _recordActivity(cards: 1);
     notifyListeners();
   }
 
@@ -755,64 +814,9 @@ class StudyStore extends ChangeNotifier {
     item.lastSeen = reviewedAt;
     item.memorized = _fsrs.isGraduated(item);
     item.difficult = rating == ReviewRating.again;
-    final sink = gateDeltaSink;
-    if (sink != null) {
-      sink(
-        GateProgressDelta(
-          id: _newId('delta'),
-          cardId: card.id,
-          deckId: card.resolvedDeckId,
-          mode: SchedulerMode.fsrs,
-          rating: rating.name,
-          reviewedAt: reviewedAt,
-        ),
-      );
-    } else {
-      _recordActivity(cards: 1);
-      await save();
-    }
-    notifyListeners();
-  }
-
-  Future<void> applyGateDeltas(List<GateProgressDelta> deltas) async {
-    if (deltas.isEmpty) return;
-    var changed = false;
-    for (final delta in deltas) {
-      final card = cardById(delta.cardId);
-      if (card == null) continue;
-      final item = progressFor(card.id);
-      if (delta.mode == SchedulerMode.fsrs) {
-        final rating = _ratingByName(delta.rating);
-        if (rating == null) continue;
-        _fsrs.review(item, rating, now: delta.reviewedAt);
-        item.timesSeen++;
-        item.lastSeen = delta.reviewedAt.toLocal();
-        item.memorized = _fsrs.isGraduated(item);
-        item.difficult = rating == ReviewRating.again;
-      } else {
-        item.timesSeen++;
-        item.lastSeen = delta.reviewedAt.toLocal();
-        if (delta.memorized != null) {
-          item.memorized = delta.memorized!;
-          if (item.memorized) item.difficult = false;
-        }
-        if (delta.difficult != null) {
-          item.difficult = delta.difficult!;
-        }
-      }
-      _recordActivity(cards: 1, at: delta.reviewedAt);
-      changed = true;
-    }
-    if (!changed) return;
+    _recordActivity(cards: 1);
     await save();
     notifyListeners();
-  }
-
-  ReviewRating? _ratingByName(String? name) {
-    for (final rating in ReviewRating.values) {
-      if (rating.name == name) return rating;
-    }
-    return null;
   }
 
   DateTime previewDueFor(StudyCard card, ReviewRating rating) {

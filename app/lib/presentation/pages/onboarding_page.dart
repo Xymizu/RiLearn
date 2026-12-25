@@ -15,7 +15,7 @@ class OnboardingPage extends StatefulWidget {
 }
 
 class _OnboardingPageState extends State<OnboardingPage> {
-  static const _stepCount = 3;
+  static const _stepCount = 2;
   final _controller = TextEditingController();
   int _step = 0;
 
@@ -58,11 +58,6 @@ class _OnboardingPageState extends State<OnboardingPage> {
     setState(() => _step--);
   }
 
-  Future<void> _openBlockerSettings() async {
-    FocusScope.of(context).unfocus();
-    await Navigator.pushNamed(context, AppRoutes.blocker);
-  }
-
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -100,8 +95,7 @@ class _OnboardingPageState extends State<OnboardingPage> {
                   key: ValueKey(_step),
                   child: switch (_step) {
                     0 => _buildWelcome(context),
-                    1 => _buildNameForm(context),
-                    _ => _buildBlockerStep(context),
+                    _ => _buildNameForm(context),
                   },
                 ),
               ),
@@ -175,11 +169,6 @@ class _OnboardingPageState extends State<OnboardingPage> {
                         icon: Icons.track_changes_rounded,
                         text: 'Target harian dan progres yang mudah dipantau',
                       ),
-                      SizedBox(height: 14),
-                      _ValueRow(
-                        icon: Icons.shield_outlined,
-                        text: 'Gerbang Hafalan untuk menjaga fokus belajar',
-                      ),
                     ],
                   ),
                 ),
@@ -240,101 +229,6 @@ class _OnboardingPageState extends State<OnboardingPage> {
                   ),
                 ],
               ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildBlockerStep(BuildContext context) {
-    final palette = AppPalette.of(context);
-    final textTheme = Theme.of(context).textTheme;
-    return LayoutBuilder(
-      builder: (context, constraints) => SingleChildScrollView(
-        padding: const EdgeInsets.all(24),
-        child: ConstrainedBox(
-          constraints: BoxConstraints(
-            minHeight: math.max(0, constraints.maxHeight - 48),
-          ),
-          child: Center(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Center(
-                  child: Container(
-                    width: 72,
-                    height: 72,
-                    decoration: BoxDecoration(
-                      color: palette.primary.withValues(alpha: 0.14),
-                      shape: BoxShape.circle,
-                      border: Border.all(color: palette.borderSubtle),
-                    ),
-                    child: Icon(
-                      Icons.shield_outlined,
-                      size: 34,
-                      color: palette.primary,
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 20),
-                Text(
-                  'Gerbang Hafalan (opsional)',
-                  textAlign: TextAlign.center,
-                  style: textTheme.headlineSmall,
-                ),
-                const SizedBox(height: 8),
-                Text(
-                  'Pilih aplikasi yang sering mengganggu belajar. Sebelum '
-                  'membukanya, kamu perlu menghafal beberapa kartu terlebih '
-                  'dahulu.',
-                  textAlign: TextAlign.center,
-                  style: textTheme.bodyMedium?.copyWith(
-                    color: palette.textSecondary,
-                  ),
-                ),
-                const SizedBox(height: 20),
-                AppCard(
-                  child: Column(
-                    children: const [
-                      _ValueRow(
-                        icon: Icons.apps_rounded,
-                        text: 'Pilih aplikasi sendiri',
-                      ),
-                      SizedBox(height: 14),
-                      _ValueRow(
-                        icon: Icons.menu_book_outlined,
-                        text: 'Tentukan deck dan target hafalan',
-                      ),
-                      SizedBox(height: 14),
-                      _ValueRow(
-                        icon: Icons.tune_rounded,
-                        text: 'Bisa diubah kapan saja di Pengaturan',
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 24),
-                PrimaryButton(onPressed: _finish, label: 'Mulai belajar'),
-                const SizedBox(height: 10),
-                SizedBox(
-                  width: double.infinity,
-                  child: OutlinedButton.icon(
-                    onPressed: _openBlockerSettings,
-                    icon: const Icon(Icons.tune_rounded, size: 18),
-                    label: const Text('Atur Gerbang (opsional)'),
-                  ),
-                ),
-                const SizedBox(height: 10),
-                Text(
-                  'Kamu bisa melewati langkah ini dan mengaturnya nanti.',
-                  textAlign: TextAlign.center,
-                  style: textTheme.bodySmall?.copyWith(
-                    color: palette.textMuted,
-                  ),
-                ),
-              ],
             ),
           ),
         ),

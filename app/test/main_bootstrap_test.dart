@@ -4,7 +4,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:jpnarabu_app/core/widgets/app_loading.dart';
 import 'package:jpnarabu_app/data/repositories/study_store.dart';
-import 'package:jpnarabu_app/domain/models/blocker_models.dart';
 import 'package:jpnarabu_app/main.dart';
 import 'package:jpnarabu_app/presentation/pages/onboarding_page.dart';
 
@@ -22,10 +21,7 @@ void main() {
     final storeCompleter = Completer<StudyStore>();
 
     await tester.pumpWidget(
-      BootstrapApp(
-        storeLoader: () => storeCompleter.future,
-        pendingDeltasLoader: () async => const [],
-      ),
+      BootstrapApp(storeLoader: () => storeCompleter.future),
     );
     await tester.pump();
 
@@ -39,37 +35,6 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byType(BrandedSplashScreen), findsNothing);
-    expect(find.byType(OnboardingPage), findsOneWidget);
-  });
-
-  testWidgets('store dan pending delta dimuat secara paralel', (tester) async {
-    _setPhoneSize(tester);
-    var deltasRequested = false;
-    final storeCompleter = Completer<StudyStore>();
-    final deltaCompleter = Completer<List<GateProgressDelta>>();
-
-    await tester.pumpWidget(
-      BootstrapApp(
-        storeLoader: () => storeCompleter.future,
-        pendingDeltasLoader: () {
-          deltasRequested = true;
-          return deltaCompleter.future;
-        },
-      ),
-    );
-    await tester.pump();
-    expect(deltasRequested, isTrue);
-
-    storeCompleter.complete(StudyStore());
-    await tester.pump();
-
-    expect(find.byType(BrandedSplashScreen), findsOneWidget);
-
-    deltaCompleter.complete(const []);
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 400));
-    await tester.pumpAndSettle();
-
     expect(find.byType(OnboardingPage), findsOneWidget);
   });
 
@@ -87,7 +52,6 @@ void main() {
           if (attempts == 1) throw StateError('rusak');
           return store;
         },
-        pendingDeltasLoader: () async => const [],
       ),
     );
     await tester.pumpAndSettle();
@@ -102,24 +66,6 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(attempts, 2);
-    expect(find.byType(OnboardingPage), findsOneWidget);
-  });
-
-  testWidgets('kegagalan mengambil pending delta tidak menggagalkan startup', (
-    tester,
-  ) async {
-    _setPhoneSize(tester);
-
-    await tester.pumpWidget(
-      BootstrapApp(
-        storeLoader: () async => StudyStore(),
-        pendingDeltasLoader: () async => throw StateError('channel hilang'),
-      ),
-    );
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 400));
-    await tester.pumpAndSettle();
-
     expect(find.byType(OnboardingPage), findsOneWidget);
   });
 
@@ -138,7 +84,6 @@ void main() {
           if (attempts == 1) return Completer<StudyStore>().future;
           return Future.value(store);
         },
-        pendingDeltasLoader: () async => const [],
       ),
     );
     await tester.pump();
@@ -156,29 +101,6 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(attempts, 2);
-    expect(find.byType(OnboardingPage), findsOneWidget);
-  });
-
-  testWidgets('pending delta yang terlalu lama tidak menahan startup', (
-    tester,
-  ) async {
-    _setPhoneSize(tester);
-
-    await tester.pumpWidget(
-      BootstrapApp(
-        bootstrapTimeout: const Duration(milliseconds: 200),
-        storeLoader: () async => StudyStore(),
-        pendingDeltasLoader: () => Completer<List<GateProgressDelta>>().future,
-      ),
-    );
-    await tester.pump();
-    expect(find.byType(BrandedSplashScreen), findsOneWidget);
-
-    await tester.pump(const Duration(milliseconds: 250));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 400));
-    await tester.pumpAndSettle();
-
     expect(find.byType(OnboardingPage), findsOneWidget);
   });
 }

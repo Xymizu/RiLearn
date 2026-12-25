@@ -9,8 +9,6 @@ import 'core/theme/theme_controller.dart';
 import 'core/widgets/app_loading.dart';
 import 'data/repositories/onboarding_repository.dart';
 import 'data/repositories/study_store.dart';
-import 'data/services/blocker_bridge.dart';
-import 'domain/models/blocker_models.dart';
 import 'domain/models/card_models.dart' as models;
 
 void main() {
@@ -22,14 +20,10 @@ class BootstrapApp extends StatefulWidget {
   const BootstrapApp({
     super.key,
     this.storeLoader,
-    this.pendingDeltasLoader,
-    this.blockerBridge,
     this.bootstrapTimeout = const Duration(seconds: 10),
   });
 
   final Future<StudyStore> Function()? storeLoader;
-  final Future<List<GateProgressDelta>> Function()? pendingDeltasLoader;
-  final BlockerBridge? blockerBridge;
   final Duration bootstrapTimeout;
 
   @override
@@ -37,8 +31,6 @@ class BootstrapApp extends StatefulWidget {
 }
 
 class _BootstrapAppState extends State<BootstrapApp> {
-  late final BlockerBridge _blockerBridge =
-      widget.blockerBridge ?? MethodChannelBlockerBridge();
   StudyStore? _store;
   String? _error;
   int _generation = 0;
@@ -55,20 +47,6 @@ class _BootstrapAppState extends State<BootstrapApp> {
     return store;
   }
 
-  Future<List<GateProgressDelta>> _loadPendingDeltasSafely() async {
-    try {
-      final loader = widget.pendingDeltasLoader;
-      final deltas = await (loader != null
-              ? loader()
-              : _blockerBridge.takePendingDeltas())
-          .timeout(widget.bootstrapTimeout);
-      return deltas;
-    } catch (_) {
-      // Gerbang hanya tersedia di Android; abaikan bila channel tidak ada.
-      return const [];
-    }
-  }
-
   String _describeError(Object error) {
     if (error is TimeoutException) {
       return 'Memuat data terlalu lama. Periksa perangkat lalu coba lagi.';
@@ -78,24 +56,16 @@ class _BootstrapAppState extends State<BootstrapApp> {
 
   Future<void> _bootstrap() async {
     final generation = ++_generation;
-    final deltasFuture = _loadPendingDeltasSafely();
     try {
       final loader = widget.storeLoader ?? _defaultStoreLoader;
       final store = await loader().timeout(widget.bootstrapTimeout);
-      final deltas = await deltasFuture;
-      if (deltas.isNotEmpty) {
-        try {
-          await store.applyGateDeltas(deltas);
-        } catch (_) {
-          // Kegagalan menerapkan delta gerbang tidak boleh menggagalkan startup.
-        }
-      }
       if (!mounted || generation != _generation) return;
       setState(() {
         _store = store;
         _error = null;
       });
-    } catch (error) {
+    } catch (error, stackTrace) {
+      debugPrint('Bootstrap gagal: $error\n$stackTrace');
       if (!mounted || generation != _generation) return;
       setState(() {
         _store = null;
@@ -120,7 +90,6 @@ class _BootstrapAppState extends State<BootstrapApp> {
       child = MyApp(
         key: const ValueKey('rilearn-main'),
         store: store,
-        blockerBridge: _blockerBridge,
       );
     } else {
       child = MaterialApp(
@@ -162,12 +131,10 @@ class MyApp extends StatefulWidget {
     super.key,
     this.onboardingRepository,
     this.store,
-    this.blockerBridge,
   });
 
   final OnboardingRepository? onboardingRepository;
   final StudyStore? store;
-  final BlockerBridge? blockerBridge;
 
   @override
   State<MyApp> createState() => _MyAppState();
@@ -177,8 +144,6 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
   late final OnboardingRepository _onboardingRepository =
       widget.onboardingRepository ?? InMemoryOnboardingRepository();
   late final StudyStore _store = widget.store ?? StudyStore();
-  late final BlockerBridge _blockerBridge =
-      widget.blockerBridge ?? MethodChannelBlockerBridge();
 
   @override
   void initState() {
@@ -190,18 +155,6 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.paused) {
       unawaited(_store.flushSave());
-    } else if (state == AppLifecycleState.resumed) {
-      unawaited(_applyPendingDeltas());
-    }
-  }
-
-  Future<void> _applyPendingDeltas() async {
-    try {
-      final deltas = await _blockerBridge.takePendingDeltas();
-      if (deltas.isEmpty) return;
-      await _store.applyGateDeltas(deltas);
-    } catch (_) {
-      // Abaikan bila fitur gerbang tidak tersedia di platform ini.
     }
   }
 
@@ -224,7 +177,6 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
           ),
         ),
         Provider<OnboardingRepository>.value(value: _onboardingRepository),
-        Provider<BlockerBridge>.value(value: _blockerBridge),
       ],
       child: Builder(
         builder: (context) {

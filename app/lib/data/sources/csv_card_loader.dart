@@ -16,18 +16,24 @@ class CsvCardLoader {
       throw FormatException('$sourceName tidak berisi data.');
     }
 
-    return [
-      for (var index = 0; index < rows.length; index++)
-        _cardFromRow(
-          rows[index],
-          index + 1,
-          category,
-          level,
-          sourceName,
-          deckId,
-          idPrefix,
-        ),
-    ];
+    final parsed = <StudyCard>[];
+    final seenIds = <String>{};
+    for (var index = 0; index < rows.length; index++) {
+      final card = _cardFromRow(
+        rows[index],
+        index + 1,
+        category,
+        level,
+        sourceName,
+        deckId,
+        idPrefix,
+      );
+      if (!seenIds.add(card.id)) {
+        throw FormatException('ID kartu duplikat di $sourceName: ${card.id}.');
+      }
+      parsed.add(card);
+    }
+    return parsed;
   }
 
   StudyCard _cardFromRow(
@@ -39,18 +45,22 @@ class CsvCardLoader {
     String deckId,
     String idPrefix,
   ) {
-    if (row.length != 2 || row.any((value) => value.trim().isEmpty)) {
+    if ((row.length != 2 && row.length != 3) ||
+        row.any((value) => value.trim().isEmpty)) {
       throw FormatException(
         'Format CSV tidak valid di $sourceName baris $line: '
-        'diperlukan tepat dua kolom yang tidak kosong.',
+        'diperlukan 2 atau 3 kolom yang tidak kosong.',
       );
     }
 
-    final front = row[0].trim();
-    final details = row[1].trim();
-    final id = idPrefix.isEmpty
-        ? '${category.name}-${level.name}-${line.toString().padLeft(4, '0')}'
-        : '$idPrefix-${line.toString().padLeft(4, '0')}';
+    final hasIdColumn = row.length == 3;
+    final id = idPrefix.isNotEmpty
+        ? '$idPrefix-${line.toString().padLeft(4, '0')}'
+        : hasIdColumn
+        ? row[0].trim()
+        : '${category.name}-${level.name}-${line.toString().padLeft(4, '0')}';
+    final front = (hasIdColumn ? row[1] : row[0]).trim();
+    final details = (hasIdColumn ? row[2] : row[1]).trim();
 
     if (category == CardCategory.kanji) {
       final separator = details.indexOf('—');

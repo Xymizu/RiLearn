@@ -72,6 +72,44 @@ void main() {
     expect(cards.first.resolvedDeckId, 'custom-1');
   });
 
+  test('memakai ID dari kolom pertama CSV 3 kolom', () {
+    final cards = loader.parse(
+      content: 'kotoba-n5-0001,猫 (ねこ),kucing\n',
+      category: CardCategory.kotoba,
+      level: CardLevel.n5,
+      sourceName: 'kotoba-n5.csv',
+    );
+
+    expect(cards.single.id, 'kotoba-n5-0001');
+    expect(cards.single.front, '猫');
+    expect(cards.single.meaning, 'kucing');
+  });
+
+  test('menolak ID duplikat di CSV 3 kolom', () {
+    expect(
+      () => loader.parse(
+        content: 'id-1,猫 (ねこ),kucing\nid-1,犬 (いぬ),anjing\n',
+        category: CardCategory.kotoba,
+        level: CardLevel.n5,
+        sourceName: 'kotoba.csv',
+      ),
+      throwsFormatException,
+    );
+  });
+
+  test('prefiks deck mengalahkan ID dari CSV 3 kolom', () {
+    final cards = loader.parse(
+      content: 'bawaan-0001,猫 (ねこ),kucing\n',
+      category: CardCategory.kotoba,
+      level: CardLevel.n5,
+      sourceName: 'kustom.csv',
+      deckId: 'custom-1',
+      idPrefix: 'custom-1',
+    );
+
+    expect(cards.single.id, 'custom-1-0001');
+  });
+
   test('menolak baris dengan format kolom yang salah', () {
     expect(
       () => loader.parse(
