@@ -44,7 +44,7 @@ class _BackupRestorePageState extends State<BackupRestorePage> {
     _controller.text = backup.encode();
     await FilePicker.platform.saveFile(
       dialogTitle: 'Simpan backup RiLearn',
-      fileName: 'jpnarabu-backup.json',
+      fileName: 'rilearn-backup.json',
       bytes: utf8.encode(_controller.text),
     );
     _store.lastBackupAt = backup.exportedAt;

@@ -59,6 +59,31 @@ void main() {
     expect(restored.hiddenDeckIds, ['kanji-n5']);
   });
 
+  test('backup dengan versi skema tak dikenal ditolak', () {
+    expect(
+      () => BackupData.fromJson({
+        'schemaVersion': 99,
+        'exportedAt': DateTime(2026, 10, 31).toIso8601String(),
+        'settings': UserSettings().toJson(),
+        'progress': const [],
+        'streak': Streak().toJson(),
+        'history': const [],
+      }),
+      throwsFormatException,
+    );
+    expect(
+      () => BackupData.fromJson({
+        'schemaVersion': '3',
+        'exportedAt': DateTime(2026, 10, 31).toIso8601String(),
+        'settings': UserSettings().toJson(),
+        'progress': const [],
+        'streak': Streak().toJson(),
+        'history': const [],
+      }),
+      throwsFormatException,
+    );
+  });
+
   test('backup lama tanpa data kustom tetap bisa dibaca', () {
     final restored = BackupData.fromJson({
       'schemaVersion': 1,

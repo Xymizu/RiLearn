@@ -15,11 +15,10 @@ void main() {
   testWidgets('daftar grup menampilkan grup dan statistik deck', (
     WidgetTester tester,
   ) async {
-    final file = File(
-      '${Directory.systemTemp.path}/jpnarabu-group-widget-test.json',
-    );
+    final dir = Directory.systemTemp.createTempSync('rilearn-group-list-');
+    final file = File('${dir.path}/rilearn.json');
     addTearDown(() async {
-      if (await file.exists()) await file.delete();
+      if (await dir.exists()) await dir.delete(recursive: true);
     });
     final store = StudyStore(storageFile: file);
     await tester.runAsync(() async {
@@ -49,11 +48,10 @@ void main() {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
 
-    final file = File(
-      '${Directory.systemTemp.path}/jpnarabu-group-detail-widget-test.json',
-    );
+    final dir = Directory.systemTemp.createTempSync('rilearn-group-detail-');
+    final file = File('${dir.path}/rilearn.json');
     addTearDown(() async {
-      if (await file.exists()) await file.delete();
+      if (await dir.exists()) await dir.delete(recursive: true);
     });
     final store = StudyStore(storageFile: file);
     late final StudyGroup group;

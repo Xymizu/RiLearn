@@ -26,18 +26,14 @@ StudyCard _card(String id, int order) => StudyCard(
   deckId: _deck.id,
 );
 
-File _tempFile(String name) => File(
-  '${Directory.systemTemp.path}/jpnarabu-$name-'
-  '${DateTime.now().microsecondsSinceEpoch}.json',
-);
-
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   test('antrian FSRS hanya berisi kartu due dan baru', () async {
-    final file = _tempFile('fsrs-queue');
+    final dir = Directory.systemTemp.createTempSync('rilearn-fsrs-');
+    final file = File('${dir.path}/rilearn.json');
     addTearDown(() async {
-      if (await file.exists()) await file.delete();
+      if (await dir.exists()) await dir.delete(recursive: true);
     });
     final store = StudyStore(storageFile: file)
       ..cards = [_card('a', 1), _card('b', 2)]

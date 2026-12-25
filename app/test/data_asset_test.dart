@@ -8,10 +8,12 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   test('asset data offline memuat semua deck dengan ID unik', () async {
+    final dir = Directory.systemTemp.createTempSync('rilearn-asset-');
+    addTearDown(() async {
+      if (await dir.exists()) await dir.delete(recursive: true);
+    });
     final store = StudyStore(
-      storageFile: File(
-        '${Directory.systemTemp.path}/jpnarabu-asset-test.json',
-      ),
+      storageFile: File('${dir.path}/rilearn.json'),
     );
     await store.load();
 

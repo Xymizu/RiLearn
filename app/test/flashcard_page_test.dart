@@ -62,6 +62,18 @@ Widget _appWithEditor(StudyStore store) =>
       ),
     );
 
+Future<void> _deleteDirWithRetry(Directory dir) async {
+  for (var attempt = 0; attempt < 10; attempt++) {
+    if (!await dir.exists()) return;
+    try {
+      await dir.delete(recursive: true);
+      return;
+    } on FileSystemException {
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+    }
+  }
+}
+
 void main() {
   testWidgets('teks kotoba panjang tampil utuh tanpa overflow', (tester) async {
     final store = StudyStore()
@@ -201,12 +213,9 @@ void main() {
   });
 
   testWidgets('menandai hafal melepas tanda susah', (tester) async {
-    final file = File(
-      '${Directory.systemTemp.path}/jpnarabu-flashcard-test.json',
-    );
-    addTearDown(() async {
-      if (await file.exists()) await file.delete();
-    });
+    final dir = Directory.systemTemp.createTempSync('rilearn-flashcard-');
+    final file = File('${dir.path}/rilearn.json');
+    addTearDown(() => _deleteDirWithRetry(dir));
     final store = StudyStore(storageFile: file)
       ..cards = [
         _card(id: 'a', front: '猫'),

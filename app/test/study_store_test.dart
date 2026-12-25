@@ -1,17 +1,32 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:jpnarabu_app/data/repositories/study_store.dart';
 import 'package:jpnarabu_app/domain/models/card_models.dart';
 
+final _createdDirs = <Directory>[];
+
+File _storage(String name) {
+  final dir = Directory.systemTemp.createTempSync('rilearn-$name-');
+  _createdDirs.add(dir);
+  return File('${dir.path}/rilearn.json');
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+
+  tearDown(() async {
+    for (final dir in _createdDirs) {
+      if (await dir.exists()) await dir.delete(recursive: true);
+    }
+    _createdDirs.clear();
+  });
+
   test(
     'target harian tercapai menaikkan streak dan menyimpan progres',
     () async {
-      final file = File(
-        '${Directory.systemTemp.path}/jpnarabu-store-test.json',
-      );
+      final file = _storage('store');
       addTearDown(() async {
         if (await file.exists()) await file.delete();
       });
@@ -54,7 +69,7 @@ void main() {
   );
 
   test('importDeck membuat kategori kustom beserta kartunya', () async {
-    final file = File('${Directory.systemTemp.path}/jpnarabu-import-test.json');
+    final file = _storage('import');
     addTearDown(() async {
       if (await file.exists()) await file.delete();
     });
@@ -98,9 +113,7 @@ void main() {
   test(
     'importDeckFromCards memakai hasil parse tanpa membaca CSV ulang',
     () async {
-      final file = File(
-        '${Directory.systemTemp.path}/jpnarabu-cards-import.json',
-      );
+      final file = _storage('cards-import');
       addTearDown(() async {
         if (await file.exists()) await file.delete();
       });
@@ -171,9 +184,7 @@ void main() {
   );
 
   test('edit dan hapus kartu bawaan memakai override tanpa ubah CSV', () async {
-    final file = File(
-      '${Directory.systemTemp.path}/jpnarabu-override-test.json',
-    );
+    final file = _storage('override');
     addTearDown(() async {
       if (await file.exists()) await file.delete();
     });
@@ -205,9 +216,7 @@ void main() {
   });
 
   test('tambah kartu ke deck bawaan tersimpan setelah reload', () async {
-    final file = File(
-      '${Directory.systemTemp.path}/jpnarabu-add-builtin-test.json',
-    );
+    final file = _storage('add-builtin');
     addTearDown(() async {
       if (await file.exists()) await file.delete();
     });
@@ -239,9 +248,7 @@ void main() {
   test(
     'hapus kategori bawaan menyembunyikan, kategori kustom permanen',
     () async {
-      final file = File(
-        '${Directory.systemTemp.path}/jpnarabu-delete-deck-test.json',
-      );
+      final file = _storage('delete-deck');
       addTearDown(() async {
         if (await file.exists()) await file.delete();
       });
@@ -280,7 +287,7 @@ void main() {
   );
 
   test('CRUD grup deck dan pembersihan referensi deck', () async {
-    final file = File('${Directory.systemTemp.path}/jpnarabu-group-test.json');
+    final file = _storage('group');
     addTearDown(() async {
       if (await file.exists()) await file.delete();
     });
@@ -343,9 +350,7 @@ void main() {
   });
 
   test('applyBackup membuang deckId tak dikenal dari grup', () async {
-    final file = File(
-      '${Directory.systemTemp.path}/jpnarabu-group-backup-test.json',
-    );
+    final file = _storage('group-backup');
     addTearDown(() async {
       if (await file.exists()) await file.delete();
     });
@@ -375,7 +380,7 @@ void main() {
   });
 
   test('load memakai backup saat file utama rusak', () async {
-    final file = File('${Directory.systemTemp.path}/jpnarabu-corrupt-test.json');
+    final file = _storage('corrupt');
     addTearDown(() async {
       for (final path in [
         file.path,
@@ -404,9 +409,7 @@ void main() {
   });
 
   test('load memakai backup saat field file utama rusak', () async {
-    final file = File(
-      '${Directory.systemTemp.path}/jpnarabu-badfield-test.json',
-    );
+    final file = _storage('badfield');
     addTearDown(() async {
       for (final path in [
         file.path,
@@ -434,7 +437,7 @@ void main() {
   });
 
   test('save bersamaan tetap menghasilkan file JSON valid', () async {
-    final file = File('${Directory.systemTemp.path}/jpnarabu-race-test.json');
+    final file = _storage('race');
     addTearDown(() async {
       for (final path in [file.path, '${file.path}.bak']) {
         final item = File(path);
@@ -456,5 +459,181 @@ void main() {
     await restored.load();
     expect(restored.cards, isNotEmpty);
     expect(restored.settings.nickname, 'nama-19');
+  });
+
+  test('load tanpa backup memindahkan file rusak dan mulai bersih', () async {
+    final file = _storage('no-backup');
+    await file.writeAsString('{rusak');
+
+    final store = StudyStore(storageFile: file);
+    await store.load();
+
+    expect(store.settings.nickname, isNull);
+    expect(store.cards, hasLength(5083));
+    expect(await File('${file.path}.corrupt').exists(), isTrue);
+  });
+
+  test('load memulai bersih saat file utama dan backup sama-sama rusak', () async {
+    final file = _storage('both-corrupt');
+    await file.writeAsString('{rusak');
+    await File('${file.path}.bak').writeAsString('{juga rusak');
+
+    final store = StudyStore(storageFile: file);
+    await store.load();
+
+    expect(store.settings.nickname, isNull);
+    expect(store.cards, hasLength(5083));
+    expect(await File('${file.path}.corrupt').exists(), isTrue);
+  });
+
+  test('kartu deck impor disimpan di decks/<deckId>.json', () async {
+    final file = _storage('deck-file');
+    final store = StudyStore(storageFile: file);
+    await store.load();
+
+    final deck = await store.importDeck(
+      name: 'Kotoba File',
+      category: CardCategory.kotoba,
+      level: CardLevel.n5,
+      csvContent: '猫 (ねこ),kucing\n犬 (いぬ),anjing\n',
+      sourceName: 'file.csv',
+    );
+    final deckFile = File('${file.parent.path}/decks/${deck.id}.json');
+    expect(await deckFile.exists(), isTrue);
+    final mainJson =
+        jsonDecode(await file.readAsString()) as Map<String, dynamic>;
+    expect(mainJson.containsKey('customCards'), isFalse);
+
+    final restored = StudyStore(storageFile: file);
+    await restored.load();
+    expect(restored.cardsForDeck(restored.customDecks.single), hasLength(2));
+
+    await restored.deleteDeck(restored.customDecks.single);
+    expect(await deckFile.exists(), isFalse);
+  });
+
+  test('migrasi customCards lama ke file deck dan membuat backup', () async {
+    final file = _storage('migrate');
+    final store = StudyStore(storageFile: file);
+    await store.load();
+    final deck = await store.importDeck(
+      name: 'Kotoba Lama',
+      category: CardCategory.kotoba,
+      level: CardLevel.n5,
+      csvContent: '猫 (ねこ),kucing\n犬 (いぬ),anjing\n',
+      sourceName: 'lama.csv',
+    );
+    final deckFile = File('${file.parent.path}/decks/${deck.id}.json');
+    final mainJson =
+        jsonDecode(await file.readAsString()) as Map<String, dynamic>;
+    mainJson['customCards'] = store.customCards
+        .map((card) => card.toJson())
+        .toList();
+    await file.writeAsString(jsonEncode(mainJson));
+    await deckFile.delete();
+
+    final restored = StudyStore(storageFile: file);
+    await restored.load();
+
+    expect(restored.cardsForDeck(restored.customDecks.single), hasLength(2));
+    expect(await deckFile.exists(), isTrue);
+    final migrated =
+        jsonDecode(await file.readAsString()) as Map<String, dynamic>;
+    expect(migrated.containsKey('customCards'), isFalse);
+    final entries = file.parent
+        .listSync()
+        .map((entry) => entry.path.split(Platform.pathSeparator).last);
+    expect(entries.any((name) => name.contains('.pre-decks-')), isTrue);
+  });
+
+  test('file deck rusak atau hilang tidak menggagalkan startup', () async {
+    final file = _storage('deck-corrupt');
+    final store = StudyStore(storageFile: file);
+    await store.load();
+    final deck = await store.importDeck(
+      name: 'Kotoba Rapuh',
+      category: CardCategory.kotoba,
+      level: CardLevel.n5,
+      csvContent: '猫 (ねこ),kucing\n',
+      sourceName: 'rapuh.csv',
+    );
+    final deckFile = File('${file.parent.path}/decks/${deck.id}.json');
+    await deckFile.writeAsString('{rusak');
+
+    final corrupted = StudyStore(storageFile: file);
+    await corrupted.load();
+    expect(corrupted.customDecks.single.id, deck.id);
+    expect(corrupted.cardsForDeck(corrupted.customDecks.single), isEmpty);
+    expect(await File('${deckFile.path}.corrupt').exists(), isTrue);
+
+    final missing = StudyStore(storageFile: file);
+    await missing.load();
+    expect(missing.customDecks.single.id, deck.id);
+    expect(missing.cardsForDeck(missing.customDecks.single), isEmpty);
+  });
+
+  test('applyBackup membuat backup otomatis dan menulis ulang file deck', () async {
+    final file = _storage('restore');
+    final store = StudyStore(storageFile: file);
+    await store.load();
+    final oldDeck = await store.importDeck(
+      name: 'Kotoba Lama',
+      category: CardCategory.kotoba,
+      level: CardLevel.n5,
+      csvContent: '猫 (ねこ),kucing\n',
+      sourceName: 'lama.csv',
+    );
+    final oldFile = File('${file.parent.path}/decks/${oldDeck.id}.json');
+    expect(await oldFile.exists(), isTrue);
+
+    const restoredDeck = StudyDeck(
+      id: 'custom-restored',
+      name: 'Kotoba Pulih',
+      category: CardCategory.kotoba,
+      level: CardLevel.n5,
+      isBuiltIn: false,
+    );
+    const restoredCard = StudyCard(
+      id: 'custom-restored-0001',
+      category: CardCategory.kotoba,
+      level: CardLevel.n5,
+      front: '猫',
+      reading: 'ねこ',
+      romaji: '',
+      meaning: 'kucing',
+      example: '',
+      order: 1,
+      deckId: 'custom-restored',
+    );
+    await store.applyBackup(
+      BackupData(
+        exportedAt: DateTime(2026, 1, 1),
+        settings: UserSettings()..nickname = 'pulih',
+        progress: const [],
+        streak: Streak(),
+        history: const [],
+        customDecks: const [restoredDeck],
+        customCards: const [restoredCard],
+      ),
+    );
+
+    expect(await oldFile.exists(), isFalse);
+    expect(
+      await File('${file.parent.path}/decks/custom-restored.json').exists(),
+      isTrue,
+    );
+    final backups = Directory('${file.parent.path}/backups')
+        .listSync()
+        .whereType<File>()
+        .toList();
+    expect(backups, hasLength(1));
+    final autoBackup =
+        jsonDecode(await backups.single.readAsString()) as Map<String, dynamic>;
+    expect((autoBackup['customDecks'] as List).single['name'], 'Kotoba Lama');
+
+    final restored = StudyStore(storageFile: file);
+    await restored.load();
+    expect(restored.settings.nickname, 'pulih');
+    expect(restored.cardsForDeck(restored.customDecks.single), hasLength(1));
   });
 }

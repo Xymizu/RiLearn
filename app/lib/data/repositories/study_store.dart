@@ -34,6 +34,7 @@ class StudyStore extends ChangeNotifier {
   Timer? _saveTimer;
   Future<void>? _saveQueue;
   int _saveSequence = 0;
+  bool _cardsDirty = false;
 
   static const List<StudyDeck> _builtInDecks = [
     StudyDeck(
@@ -215,9 +216,33 @@ class StudyStore extends ChangeNotifier {
     ];
   }
 
-  Future<File> _file() async =>
-      storageFile ??
-      File('${(await getApplicationDocumentsDirectory()).path}/jpnarabu.json');
+  Future<File> _file() async {
+    if (storageFile != null) return storageFile!;
+    final dir = await getApplicationDocumentsDirectory();
+    final file = File('${dir.path}/rilearn.json');
+    if (!await file.exists()) {
+      final legacy = File('${dir.path}/jpnarabu.json');
+      if (await legacy.exists()) {
+        try {
+          await legacy.copy(file.path);
+          final legacyBak = File('${legacy.path}.bak');
+          final newBak = File('${file.path}.bak');
+          if (await legacyBak.exists() && !await newBak.exists()) {
+            await legacyBak.copy(newBak.path);
+          }
+        } catch (error, stackTrace) {
+          debugPrint('Migrasi file simpanan lama gagal: $error\n$stackTrace');
+        }
+      }
+    }
+    return file;
+  }
+
+  Directory _decksDir(File mainFile) =>
+      Directory('${mainFile.parent.path}/decks');
+
+  File _deckFile(File mainFile, String deckId) =>
+      File('${_decksDir(mainFile).path}/$deckId.json');
 
   void _rebuildCards(List<StudyCard> base) {
     _invalidateCardCaches();
@@ -313,19 +338,22 @@ class StudyStore extends ChangeNotifier {
   Future<void> load() async {
     final base = await _parseBuiltInCards();
     _resetLoadedCollections();
+    _cardsDirty = false;
     final file = await _file();
     final backup = File('${file.path}.bak');
     final primary = await _readSavedData(file);
-    var applied = _tryApplySavedData(primary);
-    if (!applied && await file.exists()) {
+    Map<String, dynamic>? appliedData;
+    if (_tryApplySavedData(primary)) {
+      appliedData = primary;
+    } else if (await file.exists()) {
       final backupData = await _readSavedData(backup);
-      applied = _tryApplySavedData(backupData);
+      if (_tryApplySavedData(backupData)) appliedData = backupData;
       try {
         await file.rename('${file.path}.corrupt');
       } catch (_) {
         // Biarkan file rusak bila gagal dipindahkan; save berikutnya menimpa.
       }
-      if (applied) {
+      if (appliedData != null) {
         try {
           await backup.copy(file.path);
         } catch (_) {
@@ -333,8 +361,124 @@ class StudyStore extends ChangeNotifier {
         }
       }
     }
+    if (appliedData != null) {
+      if (appliedData.containsKey('customCards')) {
+        await _migrateLegacyCustomCards(file);
+      } else {
+        await _loadDeckCards(file);
+      }
+    }
     _rebuildCards(base);
     notifyListeners();
+  }
+
+  Future<void> _migrateLegacyCustomCards(File file) async {
+    try {
+      final stamp = DateTime.now()
+          .toIso8601String()
+          .replaceAll(RegExp(r'[^0-9]'), '');
+      if (await file.exists()) {
+        await file.copy('${file.path}.pre-decks-$stamp.bak');
+      }
+    } catch (error, stackTrace) {
+      debugPrint('Backup sebelum migrasi kartu gagal: $error\n$stackTrace');
+    }
+    _cardsDirty = true;
+    try {
+      await save();
+    } catch (error, stackTrace) {
+      debugPrint('Migrasi kartu kustom gagal: $error\n$stackTrace');
+    }
+  }
+
+  Future<void> _loadDeckCards(File file) async {
+    customCards.clear();
+    final dir = _decksDir(file);
+    if (!await dir.exists()) return;
+    final knownDeckIds = <String>{
+      for (final deck in _builtInDecks) deck.id,
+      for (final deck in customDecks) deck.id,
+    };
+    final entries = await dir.list().toList();
+    entries.sort((a, b) => a.path.compareTo(b.path));
+    for (final entity in entries) {
+      if (entity is! File) continue;
+      final name = entity.path.split(Platform.pathSeparator).last;
+      if (!name.endsWith('.json')) continue;
+      final deckId = name.substring(0, name.length - '.json'.length);
+      if (!knownDeckIds.contains(deckId)) continue;
+      try {
+        final decoded = jsonDecode(await entity.readAsString());
+        final rawCards = decoded is Map ? decoded['cards'] : decoded;
+        if (rawCards is! List) {
+          throw const FormatException('Format file deck tidak valid.');
+        }
+        for (final item in rawCards) {
+          if (item is! Map) {
+            throw const FormatException('Data kartu deck tidak valid.');
+          }
+          final card = StudyCard.fromJson(Map<String, dynamic>.from(item));
+          customCards.add(
+            card.deckId.isEmpty ? card.copyWith(deckId: deckId) : card,
+          );
+        }
+      } catch (error, stackTrace) {
+        debugPrint('File deck $deckId rusak dan dilewati: $error\n$stackTrace');
+        try {
+          await entity.rename('${entity.path}.corrupt');
+        } catch (_) {
+          // Biarkan file rusak; save berikutnya tidak menimpanya kecuali perlu.
+        }
+      }
+    }
+  }
+
+  Future<Set<String>> _writeActiveDeckFiles(File file) async {
+    final grouped = <String, List<StudyCard>>{};
+    for (final card in customCards) {
+      grouped.putIfAbsent(card.resolvedDeckId, () => []).add(card);
+    }
+    if (grouped.isEmpty) return const {};
+    final dir = _decksDir(file);
+    await dir.create(recursive: true);
+    var sequence = 0;
+    for (final entry in grouped.entries) {
+      final target = _deckFile(file, entry.key);
+      final temp = File(
+        '${target.path}.${++_saveSequence}-${sequence++}.tmp',
+      );
+      await temp.writeAsString(
+        jsonEncode({
+          'deckId': entry.key,
+          'cards': entry.value.map((card) => card.toJson()).toList(),
+        }),
+        flush: true,
+      );
+      try {
+        await temp.rename(target.path);
+      } catch (_) {
+        if (await temp.exists()) await temp.delete();
+        rethrow;
+      }
+    }
+    return grouped.keys.toSet();
+  }
+
+  Future<void> _pruneDeckFiles(File file, Set<String> activeDeckIds) async {
+    final dir = _decksDir(file);
+    if (!await dir.exists()) return;
+    await for (final entity in dir.list()) {
+      if (entity is! File) continue;
+      final name = entity.path.split(Platform.pathSeparator).last;
+      if (!name.endsWith('.json')) continue;
+      final deckId = name.substring(0, name.length - '.json'.length);
+      if (activeDeckIds.contains(deckId)) continue;
+      try {
+        await entity.delete();
+      } catch (_) {
+        // File yatim bisa dibersihkan pada save berikutnya.
+      }
+    }
   }
 
   Future<void> save() {
@@ -348,6 +492,7 @@ class StudyStore extends ChangeNotifier {
 
   Future<void> _writeSnapshot() async {
     final file = await _file();
+    if (_cardsDirty) await _writeActiveDeckFiles(file);
     final temp = File('${file.path}.${++_saveSequence}.tmp');
     await temp.writeAsString(
       jsonEncode({
@@ -357,7 +502,6 @@ class StudyStore extends ChangeNotifier {
         'history': history.map((item) => item.toJson()).toList(),
         'lastBackupAt': lastBackupAt?.toIso8601String(),
         'customDecks': customDecks.map((item) => item.toJson()).toList(),
-        'customCards': customCards.map((item) => item.toJson()).toList(),
         'cardOverrides': cardOverrides.values
             .map((item) => item.toJson())
             .toList(),
@@ -379,6 +523,11 @@ class StudyStore extends ChangeNotifier {
     } catch (_) {
       if (await temp.exists()) await temp.delete();
       rethrow;
+    }
+    if (_cardsDirty) {
+      final active = {for (final card in customCards) card.resolvedDeckId};
+      await _pruneDeckFiles(file, active);
+      _cardsDirty = false;
     }
   }
 
@@ -485,6 +634,7 @@ class StudyStore extends ChangeNotifier {
   Future<void> _addImportedDeck(StudyDeck deck, List<StudyCard> parsed) async {
     customDecks.add(deck);
     customCards.addAll(parsed);
+    _cardsDirty = true;
     cards.addAll(parsed);
     _invalidateCardCaches();
     await save();
@@ -528,6 +678,7 @@ class StudyStore extends ChangeNotifier {
           );
     if (original == null) {
       customCards.add(updated);
+      _cardsDirty = true;
       cards.add(updated);
     } else {
       final customIndex = customCards.indexWhere(
@@ -535,6 +686,7 @@ class StudyStore extends ChangeNotifier {
       );
       if (customIndex >= 0) {
         customCards[customIndex] = updated;
+        _cardsDirty = true;
       } else {
         cardOverrides[original.id] = updated;
       }
@@ -554,6 +706,7 @@ class StudyStore extends ChangeNotifier {
     final customIndex = customCards.indexWhere((item) => item.id == card.id);
     if (customIndex >= 0) {
       customCards.removeAt(customIndex);
+      _cardsDirty = true;
     } else {
       deletedBuiltInCardIds.add(card.id);
     }
@@ -572,6 +725,7 @@ class StudyStore extends ChangeNotifier {
       final ids = cardsForDeck(deck).map((card) => card.id).toSet();
       customDecks.removeWhere((item) => item.id == deck.id);
       customCards.removeWhere((card) => card.resolvedDeckId == deck.id);
+      _cardsDirty = true;
       cardOverrides.removeWhere((id, _) => ids.contains(id));
       cards.removeWhere((card) => card.resolvedDeckId == deck.id);
       for (final id in ids) {
@@ -874,12 +1028,40 @@ class StudyStore extends ChangeNotifier {
   }
 
   Future<void> applyBackup(BackupData backup) async {
+    final file = await _file();
+    try {
+      final backupDir = Directory('${file.parent.path}/backups');
+      await backupDir.create(recursive: true);
+      final current = BackupData(
+        exportedAt: DateTime.now(),
+        settings: settings,
+        progress: progress.values.toList(growable: false),
+        streak: streak,
+        history: List.of(history),
+        customDecks: List.of(customDecks),
+        customCards: List.of(customCards),
+        cardOverrides: cardOverrides.values.toList(growable: false),
+        deletedCardIds: deletedBuiltInCardIds.toList(growable: false),
+        hiddenDeckIds: hiddenDeckIds.toList(growable: false),
+        groups: List.of(groups),
+      );
+      await File(
+        '${backupDir.path}/pre-restore-'
+        '${DateTime.now().microsecondsSinceEpoch}.json',
+      ).writeAsString(current.encode(), flush: true);
+    } catch (error, stackTrace) {
+      debugPrint('Backup otomatis sebelum restore gagal: $error\n$stackTrace');
+      throw const FormatException(
+        'Backup otomatis sebelum restore gagal dibuat; restore dibatalkan.',
+      );
+    }
     customDecks
       ..clear()
       ..addAll(backup.customDecks);
     customCards
       ..clear()
       ..addAll(backup.customCards);
+    _cardsDirty = true;
     cardOverrides
       ..clear()
       ..addEntries(backup.cardOverrides.map((card) => MapEntry(card.id, card)));
